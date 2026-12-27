@@ -1,0 +1,5 @@
+# The same Rust on every machine and in CI: a new release's lints shouldn't break the build
+# unannounced. Raise it on purpose.
+[toolchain]
+channel = "1.101.0"
+components = ["clippy", "rustfmt"]
