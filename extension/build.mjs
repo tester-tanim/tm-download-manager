@@ -45,7 +45,13 @@ const manifests = {
     background: { scripts: ['background.js'] },
     permissions: [...basePermissions, 'webRequestBlocking'],
     browser_specific_settings: {
-      gecko: { id: GECKO_ID, strict_min_version: '140.0', data_collection_permissions: { required: ['none'] } },
+      gecko: {
+        id: GECKO_ID,
+        strict_min_version: '140.0',
+        // Mozilla counts what goes to a native app as transmitted, even on the same computer:
+        // addresses, the download itself, and the cookies it needs.
+        data_collection_permissions: { required: ['browsingActivity', 'websiteActivity', 'websiteContent', 'authenticationInfo'] },
+      },
     },
   },
 };
@@ -156,4 +162,11 @@ for (const target of ['chromium', 'firefox']) {
   writeFileSync(join(out, 'manifest.json'), JSON.stringify(manifests[target], null, 2) + '\n');
   zipDir(out, join(outRoot, `tmdm-${target}.zip`));
   console.log(`built ${relative(root, out)} + build/tmdm-${target}.zip`);
+  if (target === 'chromium') {
+    // For a store upload: the store assigns the ID, so the package carries no `key`.
+    const { key, ...unkeyed } = manifests.chromium;
+    writeFileSync(join(out, 'manifest.json'), JSON.stringify(unkeyed, null, 2) + '\n');
+    zipDir(out, join(outRoot, 'tmdm-chromium-store.zip'));
+    writeFileSync(join(out, 'manifest.json'), JSON.stringify(manifests.chromium, null, 2) + '\n');
+  }
 }

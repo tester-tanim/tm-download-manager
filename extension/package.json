@@ -12,7 +12,10 @@
     "test": "vitest run",
     "e2e": "node e2e/run.mjs",
     "e2e:video-overlay": "node e2e/video-overlay.mjs",
-    "e2e:firefox": "node e2e/firefox.mjs"
+    "e2e:firefox": "node e2e/browsers.mjs firefox",
+    "e2e:chrome": "node e2e/browsers.mjs chrome",
+    "e2e:edge": "node e2e/browsers.mjs edge",
+    "e2e:brave": "node e2e/browsers.mjs brave"
   },
   "devDependencies": {
     "@types/chrome": "^0.3.5",

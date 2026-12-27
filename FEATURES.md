@@ -109,22 +109,22 @@ The number in brackets is the milestone that delivers it.
 - [ ] Armenian, Italian, Indonesian, Japanese, Polish, Portuguese (Brazil), Russian, Turkish, Vietnamese [10]
 
 ## G. Browser extension [3]
-- [ ] Chrome
+- [x] Chrome
 - [x] Edge
 - [x] Brave
 - [ ] Opera
 - [ ] Vivaldi
 - [x] Firefox
 - [x] Take over downloads with cookies, referrer, user agent, POST data
-- [ ] Bypass key and "only with key" mode
+- [x] Bypass key and "only with key" mode
 - [ ] "Download video" button over players [4]
 - [ ] Popup listing detected streams with qualities [4]
-- [ ] Right-click: download link
-- [ ] Right-click: download all links, images, videos
+- [x] Right-click: download link
+- [x] Right-click: download all links, images, videos
 - [ ] Rules: file types, MIME types, minimum size, excluded and hidden sites
 - [ ] Minimum video duration rule [4]
 - [x] Connection status, launch app if closed
-- [ ] "Repair integration" button
+- [x] "Repair integration" button
 - [x] Browser continues the download if the app cannot take it
 
 ## H. AI agents and command line [8]
@@ -178,11 +178,11 @@ The number in brackets is the milestone that delivers it.
 
 ### Browser [3]
 - [x] Detect installed browsers; install native host automatically
-- [ ] Per-browser settings
-- [ ] Many captures at once without duplicates
-- [ ] Recover after communication failure
-- [ ] Private windows only if enabled; never save their cookies or history
-- [ ] Store packages for Chrome, Edge, Mozilla, with publishing steps
+- [x] Per-browser settings
+- [x] Many captures at once without duplicates
+- [x] Recover after communication failure
+- [x] Private windows only if enabled; never save their cookies or history
+- [x] Store packages for Chrome, Edge, Mozilla, with publishing steps
 
 ### Video [4]
 - [ ] Remember last choices, preferred format and subtitle languages
@@ -258,11 +258,11 @@ The number in brackets is the milestone that delivers it.
 - [ ] Export and import settings separately from history
 
 ### Browser [3]
-- [ ] Same URL already downloading: ask what to do
-- [ ] Pass POST bodies and custom headers safely
-- [ ] Disable capture per site
-- [ ] Native host compatibility check after browser updates; recover if it crashes
-- [ ] Delete stored cookies and login data once unused, and on removal
+- [x] Same URL already downloading: ask what to do
+- [x] Pass POST bodies and custom headers safely
+- [x] Disable capture per site
+- [x] Native host compatibility check after browser updates; recover if it crashes
+- [x] Delete stored cookies and login data once unused, and on removal
 
 ### Video [4]
 - [ ] Clear messages for geo-restricted or unavailable media
@@ -281,8 +281,8 @@ The number in brackets is the milestone that delivers it.
 - [ ] Configurable antivirus policy
 
 ## Security (from milestone 1)
-- [ ] Loopback only, 256-bit token, constant-time compare, `Host` check, no permissive CORS
-- [ ] Cookies and tokens only to their own host; never logged
+- [x] Loopback only, 256-bit token, constant-time compare, `Host` check, no permissive CORS
+- [x] Cookies and tokens only to their own host; never logged
 - [x] Passwords stored with Windows DPAPI
 - [ ] Path traversal blocked in names, torrents, archives; unpacked size limit
 - [x] `Zone.Identifier` on downloads; never run a downloaded file automatically
@@ -297,7 +297,7 @@ The number in brackets is the milestone that delivers it.
 - [ ] SHA-256 of every test download compared with the source
 - [x] Resume after killing the app, changed file on server
 - [ ] HLS/DASH, torrents, hostile file names
-- [ ] API rejects wrong token or `Host`
+- [x] API rejects wrong token or `Host`
 - [x] `cargo test`, `cargo clippy`, UI tests
 - [ ] Extension end to end in Chrome and Firefox
 - [ ] GitHub Actions: build, test, release

@@ -6,7 +6,7 @@
  * returns the app's JSON reply with the same `id`.
  *
  * App replies: `{ ok: true, ... }` or `{ ok: false, error: { code, message } }`.
- * See extension/README.md for the authoritative description.
+ * The message types are summarized in extension/README.md.
  */
 
 export const PROTOCOL_VERSION = 1;
@@ -37,6 +37,7 @@ export interface CaptureSettings {
   videoButtonStyle: VideoButtonStyle;
   /** Take over downloads from private windows too (off unless the user turns it on). */
   capturePrivate: boolean;
+  /** Take over URL-encoded form downloads; the app has to send the form a second time. */
   captureForms: boolean;
   /** Hosts whose pages are resolved by the app (`probeVideo`, yt-dlp) instead of sniffed streams. */
   videoSites: string[];
@@ -127,6 +128,8 @@ export interface DownloadRequest extends DownloadPayload {
   userAgent: string;
   incognito: boolean;
   source: DownloadSource;
+  /** `capture` only: the app can be set to leave one browser's downloads alone. */
+  browser?: BrowserName;
   /** Epoch ms after which the app must not open a dialog (it answers accepted: false). */
   deadline?: number;
   /**

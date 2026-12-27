@@ -59,5 +59,7 @@ export interface PopupState {
 export interface ActionResult {
   ok: boolean;
   error?: string;
+  /** A failure the popup words itself, such as `page_blocked`. */
+  code?: string;
   count?: number;
 }

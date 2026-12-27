@@ -12,7 +12,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { createReadStream, existsSync, mkdtempSync } from 'node:fs';
+import { createReadStream, existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -118,6 +118,11 @@ try {
   await context?.close().catch(() => undefined);
   await app.close().catch(() => undefined);
   site.close();
+  try {
+    rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
+  } catch {
+    /* left for the system to clear */
+  }
   try {
     if (previous === null) execFileSync('reg', ['delete', REG, '/f'], { stdio: 'ignore' });
     else execFileSync('reg', ['add', REG, '/ve', '/d', previous, '/f'], { stdio: 'ignore' });

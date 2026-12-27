@@ -442,15 +442,17 @@ try {
     return `menu: ${labels.join(' | ')}`;
   });
 
-  // LinkedIn locks accounts whose session is used elsewhere (ACCOUNT_LOCK_SITES, 1.2.14): TM Download Manager never
-  // reads its pages ahead (no probeVideo), the menu lists the hovered video's own sources and the
-  // pick sends that file. Which post a card belongs to is covered by the linkedin* unit tests.
+  // LinkedIn locks accounts whose session is used elsewhere (ACCOUNT_LOCK_SITES): its pages are
+  // read without cookies, and when that fails the menu lists the hovered video's own sources and
+  // the pick sends that file. Which post a card belongs to is covered by the linkedin* unit tests.
   const pickOnLinkedIn = async (p, since) => {
     const item = p.locator('[data-tmdm-video-button] .item').first();
     await item.waitFor({ state: 'visible', timeout: 3000 });
     await item.click();
     const { msg } = await mock.waitFor((m) => m.type === 'video', 3000, { since });
-    assert.ok(!mock.messages.some((m) => m.receivedAt >= since && m.msg.type === 'probeVideo'), 'LinkedIn is never read ahead');
+    const reads = mock.messages.filter((m) => m.receivedAt >= since && m.msg.type === 'probeVideo');
+    assert.ok(reads.every((m) => !m.msg.cookies), 'LinkedIn is read without cookies');
+    assert.ok(!msg.cookies, 'and its file is fetched without them');
     return /\/media\/([\w-]+\.mp4)/.exec(JSON.stringify(msg))?.[1];
   };
 
@@ -640,6 +642,30 @@ try {
     const urls = msg.items.map((i) => i.url).sort();
     assert.deepEqual(urls, [`${site.origin}/files/plain-text.iso`, `${site.origin}/files/selected.7z`]);
     return `${links} links, 2 images, 2 selection links`;
+  });
+
+  // Native menus can't be clicked from a script: this runs what each entry runs.
+  await step('(3b) the right-click entries for a link, an image and all videos', async () => {
+    // Updating an entry that was never made fails, so this shows all five are in the menu.
+    await sw.evaluate(async () => {
+      for (const id of ['tmdm-link', 'tmdm-selection', 'tmdm-all-links', 'tmdm-all-images', 'tmdm-all-videos']) await chrome.contextMenus.update(id, {});
+    });
+    const click = (info) => sw.evaluate(async ([info, id]) => globalThis.__tmdm.handleMenuClick(info, await chrome.tabs.get(id)), [info, tabId]);
+    let since = Date.now();
+    await click({ menuItemId: 'tmdm-link', linkUrl: `${site.origin}/files/test.zip`, pageUrl: `${site.origin}/` });
+    let { msg } = await mock.waitFor((m) => m.type === 'download', 3000, { since });
+    assert.equal(msg.url, `${site.origin}/files/test.zip`);
+    assert.equal(msg.source, 'contextMenu');
+    assert.match(msg.cookies, /session=abc123/);
+    since = Date.now();
+    await click({ menuItemId: 'tmdm-link', srcUrl: `${site.origin}/img/a.png`, mediaType: 'image', pageUrl: `${site.origin}/` });
+    ({ msg } = await mock.waitFor((m) => m.type === 'download', 3000, { since }));
+    assert.equal(msg.url, `${site.origin}/img/a.png`);
+    since = Date.now();
+    await click({ menuItemId: 'tmdm-all-videos', pageUrl: `${site.origin}/` });
+    ({ msg } = await mock.waitFor((m) => m.type === 'batch' && m.kind === 'videos', 3000, { since }));
+    assert.ok(msg.items.some((i) => i.url === `${site.origin}/media/clip.mp4`));
+    return 'link, image, videos';
   });
 
   await step('(4) popup shows the connected state and the page media', async () => {

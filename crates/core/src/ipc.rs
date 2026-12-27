@@ -116,6 +116,10 @@ impl IpcServer {
             .route("/v1/health", get(health))
             .route("/v1/message", post(message))
             .route("/v1/control", post(control))
+            .layer(axum::middleware::from_fn_with_state(
+                port,
+                only_loopback_host,
+            ))
             .with_state(state);
         let (tx, rx) = tokio::sync::oneshot::channel::<()>();
         tokio::spawn(async move {
@@ -188,6 +192,24 @@ fn write_info(path: &Path, info: &IpcInfo) -> std::io::Result<()> {
     #[cfg(not(unix))]
     std::fs::write(&tmp, data)?;
     std::fs::rename(&tmp, path)
+}
+
+/// Turns away a request addressed to any other name, so a web page whose domain resolves to
+/// 127.0.0.1 (DNS rebinding) reaches nothing.
+async fn only_loopback_host(
+    State(port): State<u16>,
+    request: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    let host = request
+        .headers()
+        .get(axum::http::header::HOST)
+        .and_then(|v| v.to_str().ok());
+    if host == Some(&format!("127.0.0.1:{port}")) || host == Some(&format!("localhost:{port}")) {
+        next.run(request).await
+    } else {
+        axum::response::IntoResponse::into_response(StatusCode::FORBIDDEN)
+    }
 }
 
 async fn health(
@@ -295,6 +317,24 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(denied.status(), 401);
+        let wrong = client
+            .post(&url)
+            .bearer_auth("0".repeat(info.token.len()))
+            .json(&serde_json::json!({"type": "hello"}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(wrong.status(), 401);
+        // The right token under another name (DNS rebinding) is refused too.
+        let rebound = client
+            .post(&url)
+            .header("host", format!("evil.example:{}", info.port))
+            .bearer_auth(&info.token)
+            .json(&serde_json::json!({"type": "hello"}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(rebound.status(), 403);
         let ok: serde_json::Value = client
             .post(&url)
             .bearer_auth(&info.token)

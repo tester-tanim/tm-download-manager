@@ -91,7 +91,7 @@ export function DeleteDialog({ items, onClose }: { items: Item[]; onClose: () =>
           <button type="button" className="button" onClick={onClose}>
             {t("common.cancel")}
           </button>
-          <button className="button primary" autoFocus>
+          <button className="button primary" data-autofocus>
             {t("toolbar.delete")}
           </button>
         </div>

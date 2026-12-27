@@ -38,8 +38,12 @@ pub const HOST_NAME: &str = "com.tmdm.host";
 pub const HOST_DESCRIPTION: &str = "TM Download Manager download manager browser integration";
 
 /// Stable ID of the unpacked/dev Chromium extension. It is derived from the
-/// public key embedded in `extension/manifest` (`key`), see `extension/README.md`.
+/// public key in `extension/identity.json` (`chromeKey`), see `extension/README.md`.
 pub const CHROME_EXTENSION_ID: &str = "ihdajpkgjoedhniholjlbakjblpilian";
+
+/// IDs a browser store gave the Chromium build where they differ from [`CHROME_EXTENSION_ID`]
+/// (see `docs/STORE.md`). Empty until the extension is published.
+pub const STORE_EXTENSION_IDS: &[&str] = &[];
 
 /// Gecko ID of the Firefox build (`browser_specific_settings.gecko.id`), the one listed on
 /// Firefox Add-ons. The ID used before 1.1.6 is no longer allowed (GHSA-v59w-jfj8-7pf6): it
@@ -72,6 +76,7 @@ pub fn caller_allowed(caller: Option<&str>, extra: &[String]) -> bool {
     // checked here; its manifest only allows TM Download Manager's ID.
     caller.starts_with("moz-extension://")
         || id == CHROME_EXTENSION_ID
+        || STORE_EXTENSION_IDS.contains(&id)
         || id == FIREFOX_EXTENSION_ID
         || extra.iter().any(|e| e.trim() == id && !e.trim().is_empty())
 }

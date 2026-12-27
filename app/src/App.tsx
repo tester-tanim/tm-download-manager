@@ -53,7 +53,8 @@ export function App() {
     [items, live, section, search, filters, sort],
   );
   const chosen = useMemo(() => visible.filter((i) => selected.has(i.id)), [visible, selected]);
-  const focused = anchor && selected.has(anchor) ? anchor : (chosen[0]?.id ?? null);
+  // The details follow the row last clicked, unless it has left the list (deleted, filtered out).
+  const focused = chosen.some((i) => i.id === anchor) ? anchor : (chosen[0]?.id ?? null);
 
   const startable = chosen.filter(canStart);
   const pausable = chosen.filter(canPause);

@@ -68,7 +68,15 @@ export function CaptureWindow({ id }: { id: string }) {
       <div className="note" style={{ overflowWrap: "anywhere" }}>
         {capture.url}
       </div>
-      {capture.already && <span className="warning">{t("capture.already")}</span>}
+      {capture.already && (
+        <div className="inline warning">
+          <span>{t("capture.already")}</span>
+          <button type="button" className="button"
+            onClick={() => void run(api.openDetails(capture.already!).then(() => api.cancelCapture(id))).then((ok) => ok && close())}>
+            {t("capture.showExisting")}
+          </button>
+        </div>
+      )}
       <Field label={t("capture.saveAs")}>
         <input autoFocus value={name} onChange={(e) => setFileName(e.target.value)} />
       </Field>

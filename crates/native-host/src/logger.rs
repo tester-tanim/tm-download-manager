@@ -20,7 +20,12 @@ static LOGGER: OnceLock<Logger> = OnceLock::new();
 
 fn logger() -> &'static Logger {
     LOGGER.get_or_init(|| Logger {
-        path: crate::paths::logs_dir().map(|d| d.join("native-host.log")),
+        // This crate's unit tests have no data folder of their own, and must not write into the
+        // user's. (The tests that run the built host give it one with TMDM_DATA_DIR.)
+        path: (!cfg!(test))
+            .then(crate::paths::logs_dir)
+            .flatten()
+            .map(|d| d.join("native-host.log")),
         debug: std::env::var(crate::paths::DEBUG_ENV)
             .is_ok_and(|v| v == "1" || v.eq_ignore_ascii_case("true")),
         lock: Mutex::new(()),

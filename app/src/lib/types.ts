@@ -118,6 +118,8 @@ export interface Settings {
     holdToCapture: boolean;
     privateWindows: boolean;
     formDownloads: boolean;
+    mimeTypes: string[];
+    disabledBrowsers: string[];
   };
   general: {
     launchAtStartup: boolean;

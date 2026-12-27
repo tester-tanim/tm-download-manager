@@ -49,7 +49,12 @@ export function Dialog({
   useEffect(() => {
     const dialog = ref.current;
     useStore.setState({ error: null });
-    if (dialog && !dialog.open) dialog.showModal();
+    if (dialog && !dialog.open) {
+      dialog.showModal();
+      // React's autoFocus runs before the dialog is shown, when nothing in it can take focus,
+      // and showModal then picks the first control. A dialog that wants another one marks it.
+      dialog.querySelector<HTMLElement>("[data-autofocus]")?.focus();
+    }
     return () => {
       dialog?.close();
       useStore.setState({ error: null });

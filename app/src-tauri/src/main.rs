@@ -18,7 +18,7 @@ use tauri_plugin_opener::OpenerExt;
 use tm_core::events::CoreEvent;
 use tm_core::manager::{Core, CoreOptions};
 use tm_core::model::DownloadItem;
-use tm_core::settings::Settings;
+use tm_core::settings::{Settings, Theme};
 
 /// The argument Windows starts the app with at logon: stay in the tray.
 const BACKGROUND: &str = "--background";
@@ -42,8 +42,15 @@ pub fn quit(app: AppHandle) {
     });
 }
 
-/// The settings that live outside the core: start with Windows and the tray icon.
+/// The settings that live outside the core: the window frames' theme, start with Windows and
+/// the tray icon.
 pub fn apply_shell_settings(app: &AppHandle, settings: &Settings) {
+    // The pages style themselves; this is for the title bars Windows draws around them.
+    app.set_theme(match settings.appearance.theme {
+        Theme::System => None,
+        Theme::Dark => Some(tauri::Theme::Dark),
+        Theme::Light => Some(tauri::Theme::Light),
+    });
     let autostart = app.autolaunch();
     let wanted = settings.general.launch_at_startup;
     if autostart.is_enabled().is_ok_and(|on| on != wanted) {

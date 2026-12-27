@@ -176,10 +176,20 @@ function Network({ s }: { s: Settings }) {
 
 const words = (text: string) => text.split(/[\s,;]+/).filter(Boolean);
 
+/** The browsers the extension can tell apart; a fork of one of them answers with its name. */
+const TOLD_APART = ["chrome", "edge", "brave", "opera", "vivaldi", "chromium", "firefox"];
+
 function Browsers({ s }: { s: Settings }) {
   const c = s.capture;
   const [state, setState] = useState<Integration | null>(null);
+  /** When a button last read the state: the rows often come back unchanged. */
+  const [checkedAt, setCheckedAt] = useState<number | null>(null);
   const refresh = () => void api.integrationStatus().then(setState);
+  const recheck = () =>
+    void api.integrationStatus().then((now) => {
+      setState(now);
+      setCheckedAt(Date.now());
+    });
   useEffect(refresh, []);
   return (
     <>
@@ -195,19 +205,33 @@ function Browsers({ s }: { s: Settings }) {
             <tbody>
               {state.browsers.map((b) => (
                 <tr key={b.browser}>
-                  <td>{b.name}</td>
+                  <td>
+                    {TOLD_APART.includes(b.browser) ? (
+                      <Check label={t("browsers.from", { name: b.name })} checked={!c.disabledBrowsers.includes(b.browser)}
+                        onChange={(on) => save("capture", {
+                          disabledBrowsers: [...c.disabledBrowsers.filter((x) => x !== b.browser), ...(on ? [] : [b.browser])],
+                        })} />
+                    ) : (
+                      b.name
+                    )}
+                  </td>
                   <td>{b.registered ? t("browsers.ready") : t("browsers.notSet")}</td>
                 </tr>
               ))}
             </tbody>
           </table>
           <div className="inline">
-            <button type="button" className="button" onClick={() => void run(api.repairIntegration()).then(refresh)}>
+            <button type="button" className="button" onClick={() => void run(api.repairIntegration()).then(recheck)}>
               {t("browsers.repair")}
             </button>
-            <button type="button" className="button" onClick={refresh}>
+            <button type="button" className="button" onClick={recheck}>
               {t("browsers.check")}
             </button>
+            {checkedAt && (
+              <span className="note" role="status">
+                {t("browsers.checked", { time: new Date(checkedAt).toLocaleTimeString() })}
+              </span>
+            )}
           </div>
           {state.extensionFolder && (
             <Field label={t("browsers.folder")}>
@@ -224,6 +248,10 @@ function Browsers({ s }: { s: Settings }) {
       <Field label={t("browsers.types")}>
         <textarea rows={3} defaultValue={c.extensions.join(" ")}
           onBlur={(e) => save("capture", { extensions: words(e.target.value) })} />
+      </Field>
+      <Field label={t("browsers.mimeTypes")}>
+        <textarea rows={2} defaultValue={c.mimeTypes.join(" ")}
+          onBlur={(e) => save("capture", { mimeTypes: words(e.target.value) })} />
       </Field>
       <Text label={t("browsers.minSize")} type="number" min={0} value={c.minSizeKb}
         onSave={(v) => save("capture", { minSizeKb: num(v) })} />
@@ -251,7 +279,8 @@ function Data({ s }: { s: Settings }) {
   useEffect(refresh, []);
   return (
     <>
-      <div className="inline">
+      {/* Bottom-aligned: the number box has a label above it, the button doesn't. */}
+      <div className="inline" style={{ alignItems: "flex-end" }}>
         <button type="button" className="button" onClick={() => void run(api.backupNow().then(refresh))}>
           {t("settings.backupNow")}
         </button>

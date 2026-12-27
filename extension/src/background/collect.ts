@@ -107,7 +107,13 @@ export function collectInPage(mode: BatchKind): CollectResult {
 /** Collects in the tab (all frames, or one frame) and merges the results. */
 export async function collectFromTab(tabId: number, mode: BatchKind, frameId?: number): Promise<CollectResult & { frames: number }> {
   const target: chrome.scripting.InjectionTarget = frameId !== undefined ? { tabId, frameIds: [frameId] } : { tabId, allFrames: true };
-  const results = await api.scripting.executeScript({ target, func: collectInPage, args: [mode] });
+  let results: chrome.scripting.InjectionResult[];
+  try {
+    results = await api.scripting.executeScript({ target, func: collectInPage, args: [mode] });
+  } catch (e) {
+    // The browser's own pages, the extension stores and some viewers are closed to extensions.
+    throw Object.assign(new Error(String((e as Error)?.message ?? e)), { code: 'page_blocked' });
+  }
   const tab = await tabInfo(tabId);
   const merged: CollectResult = { pageUrl: tab?.url ?? '', title: tab?.title ?? '', items: [] };
   const seen = new Set<string>();

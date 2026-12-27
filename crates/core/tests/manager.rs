@@ -2154,3 +2154,50 @@ async fn private_windows_are_opt_in_and_leave_no_trace() {
     );
     core.shutdown().await;
 }
+
+#[tokio::test]
+async fn a_browser_can_be_turned_off_and_trash_keeps_no_cookies() {
+    let tmp = tempfile::tempdir().unwrap();
+    let core = core_in(tmp.path()).await;
+    core.update_settings(&serde_json::json!({
+        "capture": {"disabledBrowsers": ["edge"]},
+        "general": {"showCaptureDialog": false, "useTrash": true},
+        "downloads": {"autoStart": false},
+    }))
+    .unwrap();
+    let message = |browser: &str| {
+        serde_json::json!({
+            "id": "1", "type": "download", "url": "http://127.0.0.1:9/kept.zip", "method": "GET",
+            "filename": "kept.zip", "source": "capture", "holdToCapture": false,
+            "cookies": "session=abc", "browser": browser,
+        })
+    };
+    let reply = core.handle(message("edge")).await;
+    assert_eq!(reply["reason"], "browserOff", "{reply}");
+    assert!(core.bootstrap().items.is_empty());
+
+    let reply = core.handle(message("firefox")).await;
+    assert_eq!(reply["accepted"], true, "{reply}");
+    let id = reply["downloadId"].as_str().unwrap().to_string();
+    let saved = |core: &Core| core.item(&id).unwrap().request.unwrap().to_string();
+    assert!(saved(&core).contains("session=abc"));
+    core.delete_items(std::slice::from_ref(&id), false, false)
+        .await
+        .unwrap();
+    assert!(!saved(&core).contains("session=abc"), "{}", saved(&core));
+
+    // A finished download forgets the cookies it was fetched with.
+    let server = TestServer::start(ServerConfig::default()).await.unwrap();
+    core.update_settings(&serde_json::json!({"downloads": {"autoStart": true}}))
+        .unwrap();
+    let mut events = core.subscribe();
+    let mut finished = message("firefox");
+    finished["url"] = server.url("/file/done.zip?size=1000").into();
+    finished["filename"] = "done.zip".into();
+    let reply = core.handle(finished).await;
+    let done = reply["downloadId"].as_str().unwrap().to_string();
+    wait_completed(&mut events, &done).await;
+    let request = core.item(&done).unwrap().request.unwrap().to_string();
+    assert!(!request.contains("session=abc"), "{request}");
+    core.shutdown().await;
+}

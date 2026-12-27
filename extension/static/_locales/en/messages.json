@@ -27,10 +27,16 @@
     "message": "TM Download Manager isn’t reachable"
   },
   "repairHint": {
-    "message": "Fix: open TM Download Manager › Settings › Browser integration and click Repair."
+    "message": "Fix: open TM Download Manager › Settings › Browsers and click Repair integration."
   },
   "startOrRepairHint": {
-    "message": "Start TM Download Manager, or open TM Download Manager › Settings › Browser integration › Repair. Downloads stay in the browser meanwhile."
+    "message": "Start TM Download Manager. If it is already running, open Settings › Browsers there and click Repair integration. Downloads stay in the browser meanwhile."
+  },
+  "stillNotConnected": {
+    "message": "Still can’t reach TM Download Manager"
+  },
+  "pageBlocked": {
+    "message": "The browser doesn’t let extensions read this page"
   },
   "details": {
     "message": "Details: $value1$",
@@ -358,7 +364,7 @@
     }
   },
   "videoIntegrationMissing": {
-    "message": "Browser integration is not installed — open TM Download Manager › Settings › Browser integration."
+    "message": "Browser integration is not installed — open TM Download Manager › Settings › Browsers."
   },
   "videoTmdmNotRunning": {
     "message": "TM Download Manager isn't running — showing streams found on this page."

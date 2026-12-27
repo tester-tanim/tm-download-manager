@@ -1047,6 +1047,8 @@ impl Core {
             if !leaving_list {
                 self.with_item(id, |i| {
                     i.trashed = true;
+                    // A removed download keeps no cookies or login.
+                    forget_credentials(i);
                     if i.status.is_active() || i.status == Status::Queued {
                         i.status = Status::Paused;
                     }

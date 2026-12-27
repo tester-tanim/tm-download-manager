@@ -205,10 +205,12 @@ async function act(el: HTMLElement): Promise<void> {
         break;
       case 'retry':
         await refreshStatus();
+        // Without this a failed retry redraws the same popup, as if nothing had happened.
+        if (state && state.connection.state !== 'connected') toast(t('stillNotConnected'), true);
         r = { ok: true };
         break;
     }
-    if (r && !r.ok) toast(r.error ?? t('somethingWentWrong'), true);
+    if (r && !r.ok) toast(r.code === 'page_blocked' ? t('pageBlocked') : (r.error ?? t('somethingWentWrong')), true);
     if (!r) toast(t('extensionRestarting'), true);
   } finally {
     busy = false;

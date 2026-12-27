@@ -693,6 +693,14 @@ impl Core {
     ) -> bool {
         let show = settings.general.show_capture_dialog;
         let ask = settings.downloads.conflict == ConflictAction::Ask;
+        // The same address is already on its way: ask, whatever the dialog settings say.
+        let running = self.already_listed(&n.url).is_some_and(|id| {
+            self.item(&id)
+                .is_some_and(|i| i.status.is_active() || i.status == Status::Queued)
+        });
+        if running {
+            return true;
+        }
         if show && !settings.general.skip_dialog_for_categorized {
             return true;
         }
@@ -1782,6 +1790,13 @@ impl Core {
                 {
                     tracing::info!("left to the browser: capture only with the key held");
                     return serde_json::json!({"ok": true, "accepted": false, "reason": "holdToCapture"});
+                }
+                if s("source").as_deref() == Some("capture")
+                    && let Some(browser) = s("browser")
+                    && self.settings().capture.disabled_browsers.contains(&browser)
+                {
+                    tracing::info!("left to the browser: turned off for {browser}");
+                    return serde_json::json!({"ok": true, "accepted": false, "reason": "browserOff"});
                 }
                 let Some(url) = s("url").or_else(|| s("finalUrl")) else {
                     return fail("bad_request", "missing url".into());

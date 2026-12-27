@@ -25,7 +25,7 @@ import type { NativeError } from '../shared/correlator';
 import type { DownloadRequest } from '../shared/protocol';
 import { type CaptureCandidate, decideCapture, filenameFromContentDisposition, filenameFromUrl, holdsToCapture, savedByFirefox } from '../shared/rules';
 import { showUnreachable } from './badge';
-import { CAPTURE_DEADLINE_MARGIN_MS, CAPTURE_TIMEOUT_MS, cookieHeaderFor, tabInfo, userAgent } from './context';
+import { CAPTURE_DEADLINE_MARGIN_MS, CAPTURE_TIMEOUT_MS, cookieHeaderFor, detectBrowser, tabInfo, userAgent } from './context';
 import { native } from './native';
 import { type RequestInfo, requestByUrl } from './requests';
 import { getState } from './state';
@@ -112,6 +112,7 @@ export async function maybeHandOff({ candidate, req, incognito, onAsk }: HandOff
     ...(finalCookies !== undefined ? { finalUrlCookies: finalCookies } : {}),
     userAgent: userAgent(),
     incognito,
+    browser: detectBrowser(),
     source: 'capture',
     holdToCapture: holdsToCapture(st.settings),
   };

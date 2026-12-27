@@ -22,7 +22,7 @@ milestone, not because its code is present.
 | 0 | Workspace, lint, CI, design docs | Empty Tauri window opens, CI steps pass locally | done |
 | 1 | Engine and test server (A) | SHA-256 matches in every case, including kill and resume | done |
 | 2 | App core and main window (D, F basics) | Add, pause, resume, restart, finish from the UI | done |
-| 3 | Browser integration (G without video) | Chrome, Edge, Firefox capture; browser keeps the file if the app fails | |
+| 3 | Browser integration (G without video) | Chrome, Edge, Firefox capture; browser keeps the file if the app fails | done |
 | 4 | Video and streams | MP4 and MP3 work; HLS (plain, AES-128) and DASH play | |
 | 5 | Organising (rest of D) | Scheduled queue starts and stops on time; countdown cancels | |
 | 6 | FTP and torrents | Multi-connection FTP resumes; a Linux ISO torrent completes with file selection | |
@@ -36,28 +36,40 @@ Milestones 0 to 3 are the usable download manager. Later ones start only after t
 
 ## Next step
 
-Finish milestone 3. Done: native host registration, Settings > Browsers (status, repair, rules),
-the extension, opt-in private windows, the "Download all links" picker. Left:
+First check what is listed under "Not verified yet (app)" (milestone 2): milestones 0 to 3 must
+pass before later ones start.
 
-- "Same URL already downloading" question, per-browser settings.
-- Store publishing steps in docs.
-- Run the end-to-end test in Chrome (load the built extension by hand).
+Milestone 4: video and streams. yt-dlp, ffmpeg and Deno from their official releases with checksum
+checks; the video button and popup; HLS and DASH.
+
+Milestone 3 is done. `npm run e2e:chrome|edge|brave|firefox` (in `extension/`) checks it against
+the real app, and `npm run e2e` against a mock app.
+
+To run the app without the dev server: `npm run tauri build -- --debug --no-bundle` in `app/`,
+then start `tmdm.exe` from the Cargo target folder. A later `cargo build` turns that file back
+into the version that needs `npm run dev`. `tauri-plugin-dialog` is held at 2.7 on both sides:
+2.9 needs Rust 1.94 and the workspace says 1.88.
 
 ## Not verified yet (browser)
 
-- Chrome stable (it does not load an unpacked extension from the command line), Opera, Vivaldi.
-- Firefox 162 passes `npm run e2e:firefox` (link, login cookie, form off and on, app closed).
-  It loads the extension as a temporary add-on; a signed install is not tested.
-- Real app, run so far: link capture in Playwright Chromium, Edge and Brave; "all links" picker in
-  Playwright Chromium. Bypass key, right-click menus, images and videos lists: mock app only.
-- Private windows: covered by core and extension unit tests, not run in a real private window.
-  Only single downloads are taken from them, and they are gone after a restart.
-- One mock end-to-end step (2c, LinkedIn is never read ahead) fails on an outdated expectation.
-  Video sites belong to milestone 4.
+- Opera and Vivaldi (not installed).
+- Right-click menus: the entries exist and do their job against the mock app; nobody has clicked
+  them by hand.
+- Firefox loads the extension as a temporary add-on, so a signed install is not tested. Private
+  windows are not tested there (automation can't allow the add-on into them; unit tests cover it).
+- The stores: packages and steps are in [docs/STORE.md](docs/STORE.md), nothing is submitted.
+- The host check after a browser update was tried by removing the registration, not by updating a
+  browser.
+- "Rules" stays unticked: hiding the video button on chosen sites comes with the button (4).
+
+Limits:
+
+- Per-browser settings are one switch per browser. Forks such as Waterfox follow Firefox.
+- Private windows (off by default): single downloads only, gone from the list after a restart.
 - Form (POST) downloads are off by default (Settings > Browsers), because the app has to send the
-  form a second time. Run with a URL-encoded form in Playwright Chromium. Limits: the browser hands
-  extensions the fields without their order; a one-time token makes the app's download fail after
-  the browser's was cancelled; file upload forms stay in the browser.
+  form a second time. The browser hands extensions the fields without their order; a one-time token
+  makes the app's download fail after the browser's was cancelled; file upload forms stay in the
+  browser.
 
 ## Not verified yet (engine)
 
@@ -66,12 +78,13 @@ the extension, opt-in private windows, the "Download all links" picker. Left:
 
 ## Not verified yet (app)
 
-- Tray menu and tray icon change, notifications, drag and drop, keyboard shortcuts.
+- Tray menu and tray icon change, notifications, drag and drop.
+- Keyboard shortcuts other than Delete.
 - Start minimized setting, Properties dialog, table sorting and filters, multi-select.
 - Windows shutdown or sign-out while downloading.
-- Backup, restore, import and export from the Settings screen.
+- Restore, import and export from the Settings screen.
 
-## Needed from the user (none blocks milestones 0 to 2)
+## Needed from the user (none blocks milestones 0 to 4)
 
 - GitHub repository for releases and auto-update (milestone 11). `gh` is not installed.
 - A phone with LocalSend (milestone 9) and a clean Windows 11 VM (milestone 11).

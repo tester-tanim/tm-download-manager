@@ -43,6 +43,10 @@ function reply(msg) {
     case 'video':
       return { ok: true, accepted: true };
     case 'probeVideo':
+      // As the real app does without a sign-in: LinkedIn's pages can't be read.
+      if (new URL(msg.pageUrl).hostname.endsWith('linkedin.com')) {
+        return { ok: false, error: { code: 'not_a_video_page', message: 'Open the post itself and try there.' } };
+      }
       return { ok: true, title: 'Mock video', formats: MOCK_FORMATS };
     case 'probeStream':
       return { ok: true, variants: MOCK_VARIANTS.map((v) => ({ ...v, url: new URL(v.url, msg.url).href })) };
