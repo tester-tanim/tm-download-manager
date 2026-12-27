@@ -39,7 +39,7 @@ Milestones 0 to 3 are the usable download manager. Later ones start only after t
 Finish milestone 3. Done: native host registration, Settings > Browsers (status, repair, rules),
 the extension, opt-in private windows, the "Download all links" picker. Left:
 
-- Check "launch app if closed" and the handoff of POST downloads.
+- Check "launch app if closed" (code is there, not run).
 - "Same URL already downloading" question, per-browser settings.
 - Store publishing steps in docs.
 - Run the end-to-end test in Chrome and Firefox.
@@ -54,6 +54,10 @@ the extension, opt-in private windows, the "Download all links" picker. Left:
   Only single downloads are taken from them, and they are gone after a restart.
 - One mock end-to-end step (2c, LinkedIn is never read ahead) fails on an outdated expectation.
   Video sites belong to milestone 4.
+- Form (POST) downloads are off by default (Settings > Browsers), because the app has to send the
+  form a second time. Run with a URL-encoded form in Playwright Chromium. Limits: the browser hands
+  extensions the fields without their order; a one-time token makes the app's download fail after
+  the browser's was cancelled; file upload forms stay in the browser; Firefox not run.
 
 ## Not verified yet (engine)
 

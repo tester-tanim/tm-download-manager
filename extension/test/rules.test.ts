@@ -1,3 +1,4 @@
+import { formBody } from '../src/background/requests';
 import { describe, expect, it } from 'vitest';
 import {
   decideCapture,
@@ -152,5 +153,14 @@ describe('settings normalization', () => {
     // An unknown style (a newer app) keeps the one in use.
     const compact = normalizeSettings({ videoButtonStyle: 'compact' });
     expect(normalizeSettings({ videoButtonStyle: 'huge' }, compact).videoButtonStyle).toBe('compact');
+  });
+});
+
+describe('form downloads', () => {
+  it('rebuilds a URL-encoded body and refuses what it cannot', () => {
+    expect(formBody({ a: ['1', '2'], 'b c': ['&='] })).toBe('a=1&a=2&b+c=%26%3D');
+    expect(formBody(undefined)).toBeUndefined();
+    expect(formBody({ file: [new ArrayBuffer(1)] })).toBeUndefined();
+    expect(formBody({ big: ['x'.repeat(70_000)] })).toBeUndefined();
   });
 });

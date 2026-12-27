@@ -639,6 +639,8 @@ pub struct Capture {
     pub hold_to_capture: bool,
     /// Take over downloads from private windows too.
     pub private_windows: bool,
+    /// Off unless asked: taking a form download over sends the form a second time.
+    pub form_downloads: bool,
     pub video_button: bool,
     /// "full" (the "Download" pill) or "compact" (a small round TM Download Manager button, #215).
     pub video_button_style: String,
@@ -707,6 +709,7 @@ impl Default for Capture {
             bypass_key: BypassKey::Alt,
             hold_to_capture: false,
             private_windows: false,
+            form_downloads: false,
             video_button: false,
             video_button_style: "full".into(),
             video_min_duration_secs: 0,

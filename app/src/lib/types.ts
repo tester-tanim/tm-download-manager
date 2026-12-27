@@ -117,6 +117,7 @@ export interface Settings {
     bypassKey: string;
     holdToCapture: boolean;
     privateWindows: boolean;
+    formDownloads: boolean;
   };
   general: {
     launchAtStartup: boolean;

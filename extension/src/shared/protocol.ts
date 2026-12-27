@@ -37,6 +37,7 @@ export interface CaptureSettings {
   videoButtonStyle: VideoButtonStyle;
   /** Take over downloads from private windows too (off unless the user turns it on). */
   capturePrivate: boolean;
+  captureForms: boolean;
   /** Hosts whose pages are resolved by the app (`probeVideo`, yt-dlp) instead of sniffed streams. */
   videoSites: string[];
 }
@@ -109,8 +110,10 @@ export interface DownloadPayload {
   /** Size in bytes when known. */
   fileSize?: number;
   mime?: string;
-  /** Always GET for handed-off downloads (POST downloads stay in the browser). */
-  method?: 'GET';
+  /** POST only for a URL-encoded page form; other POSTs stay in the browser. */
+  method?: 'GET' | 'POST';
+  /** The form's body, with `method: 'POST'`. */
+  postData?: string;
   /** Extra request headers to replay (e.g. Origin). Cookie/Referer/User-Agent have their own fields. */
   headers?: Record<string, string>;
   /** `Cookie` header value for `url` (`a=1; b=2`), may be empty. */

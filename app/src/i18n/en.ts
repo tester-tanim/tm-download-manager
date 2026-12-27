@@ -167,6 +167,7 @@ export const en = {
   "browsers.key.none": "No key",
   "browsers.hold": "Only take over while that key is held",
   "browsers.private": "Also take over downloads from private windows (not kept in the list after a restart)",
+  "browsers.forms": "Also take over form downloads (the form is sent a second time)",
   "status.selected": "{count} selected",
   "status.active": "{count} active",
   "status.limit": "Speed limit",

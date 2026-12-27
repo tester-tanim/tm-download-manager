@@ -131,6 +131,8 @@ export interface CaptureCandidate {
   referrer?: string;
   /** HTTP method of the request when known. */
   method?: string;
+  /** A POST whose body was seen, so it can be sent again. */
+  replayable?: boolean;
 }
 
 export interface CaptureContext {
@@ -173,7 +175,8 @@ export function decideCapture(c: CaptureCandidate, s: CaptureSettings, ctx: Capt
   if (!hold && ctx.bypass) return no('bypass key held');
   const target = c.finalUrl || c.url;
   if (!isHandoffUrl(c.url) || !isHandoffUrl(target)) return no('unsupported URL scheme');
-  if (c.method && c.method.toUpperCase() !== 'GET') return no(`${c.method.toUpperCase()} request`);
+  const method = c.method?.toUpperCase() ?? 'GET';
+  if (method !== 'GET' && !(method === 'POST' && c.replayable)) return no(`${method} request`);
   if (isExcluded([c.pageUrl, c.referrer, c.url, c.finalUrl], s.excludedSites)) return no('excluded site');
 
   const ext = fileExtension(c.filename) || fileExtension(c.finalUrl) || fileExtension(c.url);

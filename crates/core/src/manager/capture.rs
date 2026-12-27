@@ -524,7 +524,8 @@ impl Core {
             referer: n.referer.clone(),
             page_url: None,
             description: n.description.clone(),
-            probing: matches!(kind, ItemKind::Http | ItemKind::Ftp),
+            // Trying a form's address would send the form once more, so only a GET is tried.
+            probing: matches!(kind, ItemKind::Http | ItemKind::Ftp) && is_get(&n),
             probe_error: None,
             needs_auth: false,
             already: self.already_listed(&n.url),
@@ -1673,6 +1674,7 @@ impl Core {
             "videoButtonStyle": s.capture.video_button_style,
             "videoSites": VIDEO_SITES,
             "capturePrivate": s.capture.private_windows,
+            "captureForms": s.capture.form_downloads,
         })
     }
 

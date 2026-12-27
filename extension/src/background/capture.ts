@@ -70,7 +70,8 @@ export async function maybeHandOff({ candidate, req, incognito, onAsk }: HandOff
     return false;
   }
   const isBypass = bypass.isActive([candidate.url, candidate.finalUrl, req?.originalUrl]);
-  const decision = decideCapture(candidate, st.settings, { paused: st.paused, bypass: isBypass });
+  const postData = req?.method === 'POST' && st.settings.captureForms ? req.postData : undefined;
+  const decision = decideCapture({ ...candidate, replayable: postData !== undefined }, st.settings, { paused: st.paused, bypass: isBypass });
   lastCapture.url = candidate.url;
   lastCapture.decidedMs = performance.now() - t0;
   delete lastCapture.deliveredMs;
@@ -81,7 +82,8 @@ export async function maybeHandOff({ candidate, req, incognito, onAsk }: HandOff
     return false;
   }
   onAsk?.();
-  const url = candidate.url;
+  // After a form's redirect only the last address can be fetched; the first one wants the form.
+  const url = (req?.afterPost && candidate.finalUrl) || candidate.url;
   const finalUrl = candidate.finalUrl && candidate.finalUrl !== url ? candidate.finalUrl : undefined;
   // The page that started the download, as the browser's Referer names it: a download another site
   // started must not gain the SameSite=Strict cookies the browser withheld from it.
@@ -94,6 +96,7 @@ export async function maybeHandOff({ candidate, req, incognito, onAsk }: HandOff
   ]);
   const headers: Record<string, string> = {};
   if (req?.origin) headers.Origin = req.origin;
+  if (postData !== undefined) headers['Content-Type'] = 'application/x-www-form-urlencoded';
   const msg: DownloadRequest = {
     type: 'download',
     url,
@@ -103,7 +106,7 @@ export async function maybeHandOff({ candidate, req, incognito, onAsk }: HandOff
     ...(candidate.filename ? { filename: candidate.filename } : {}),
     ...(candidate.fileSize && candidate.fileSize > 0 ? { fileSize: candidate.fileSize } : {}),
     ...(candidate.mime ? { mime: candidate.mime } : {}),
-    method: 'GET',
+    ...(postData !== undefined ? { method: 'POST' as const, postData } : { method: 'GET' as const }),
     ...(Object.keys(headers).length ? { headers } : {}),
     cookies,
     ...(finalCookies !== undefined ? { finalUrlCookies: finalCookies } : {}),
@@ -242,7 +245,9 @@ type FirefoxHeadersDetails = chrome.webRequest.OnHeadersReceivedDetails & { inco
 
 /** Firefox's blocking `onHeadersReceived`: holds a response Firefox would save until the app answers. */
 export function onFirefoxHeaders(d: FirefoxHeadersDetails): chrome.webRequest.BlockingResponse | Promise<chrome.webRequest.BlockingResponse> {
-  if (d.statusCode !== 200 || d.method !== 'GET') return {};
+  // Besides GET, only a form whose body was recorded can be asked for again.
+  const form = d.method === 'POST' && requestByUrl(d.url)?.postData !== undefined;
+  if (d.statusCode !== 200 || (d.method !== 'GET' && !form)) return {};
   const h = (n: string) => d.responseHeaders?.find((x) => x.name.toLowerCase() === n)?.value;
   const cd = h('content-disposition');
   const type = h('content-type');

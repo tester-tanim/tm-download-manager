@@ -238,6 +238,7 @@ function Browsers({ s }: { s: Settings }) {
       </Field>
       <Check label={t("browsers.hold")} checked={c.holdToCapture} onChange={(v) => save("capture", { holdToCapture: v })} />
       <Check label={t("browsers.private")} checked={c.privateWindows} onChange={(v) => save("capture", { privateWindows: v })} />
+      <Check label={t("browsers.forms")} checked={c.formDownloads} onChange={(v) => save("capture", { formDownloads: v })} />
     </>
   );
 }
