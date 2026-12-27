@@ -114,8 +114,8 @@ The number in brackets is the milestone that delivers it.
 - [x] Brave
 - [ ] Opera
 - [ ] Vivaldi
-- [ ] Firefox
-- [ ] Take over downloads with cookies, referrer, user agent, POST data
+- [x] Firefox
+- [x] Take over downloads with cookies, referrer, user agent, POST data
 - [ ] Bypass key and "only with key" mode
 - [ ] "Download video" button over players [4]
 - [ ] Popup listing detected streams with qualities [4]
@@ -123,7 +123,7 @@ The number in brackets is the milestone that delivers it.
 - [ ] Right-click: download all links, images, videos
 - [ ] Rules: file types, MIME types, minimum size, excluded and hidden sites
 - [ ] Minimum video duration rule [4]
-- [ ] Connection status, launch app if closed
+- [x] Connection status, launch app if closed
 - [ ] "Repair integration" button
 - [x] Browser continues the download if the app cannot take it
 

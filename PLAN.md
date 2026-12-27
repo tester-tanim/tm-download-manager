@@ -39,15 +39,15 @@ Milestones 0 to 3 are the usable download manager. Later ones start only after t
 Finish milestone 3. Done: native host registration, Settings > Browsers (status, repair, rules),
 the extension, opt-in private windows, the "Download all links" picker. Left:
 
-- Check "launch app if closed" (code is there, not run).
 - "Same URL already downloading" question, per-browser settings.
 - Store publishing steps in docs.
-- Run the end-to-end test in Chrome and Firefox.
+- Run the end-to-end test in Chrome (load the built extension by hand).
 
 ## Not verified yet (browser)
 
-- Chrome stable (it does not load an unpacked extension from the command line) and Firefox.
-  Opera and Vivaldi.
+- Chrome stable (it does not load an unpacked extension from the command line), Opera, Vivaldi.
+- Firefox 162 passes `npm run e2e:firefox` (link, login cookie, form off and on, app closed).
+  It loads the extension as a temporary add-on; a signed install is not tested.
 - Real app, run so far: link capture in Playwright Chromium, Edge and Brave; "all links" picker in
   Playwright Chromium. Bypass key, right-click menus, images and videos lists: mock app only.
 - Private windows: covered by core and extension unit tests, not run in a real private window.
@@ -57,7 +57,7 @@ the extension, opt-in private windows, the "Download all links" picker. Left:
 - Form (POST) downloads are off by default (Settings > Browsers), because the app has to send the
   form a second time. Run with a URL-encoded form in Playwright Chromium. Limits: the browser hands
   extensions the fields without their order; a one-time token makes the app's download fail after
-  the browser's was cancelled; file upload forms stay in the browser; Firefox not run.
+  the browser's was cancelled; file upload forms stay in the browser.
 
 ## Not verified yet (engine)
 
@@ -73,6 +73,5 @@ the extension, opt-in private windows, the "Download all links" picker. Left:
 
 ## Needed from the user (none blocks milestones 0 to 2)
 
-- Firefox is not installed. It is needed for the milestone 3 end-to-end test. Ask before installing.
 - GitHub repository for releases and auto-update (milestone 11). `gh` is not installed.
 - A phone with LocalSend (milestone 9) and a clean Windows 11 VM (milestone 11).
