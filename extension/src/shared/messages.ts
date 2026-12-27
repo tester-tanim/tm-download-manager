@@ -40,7 +40,9 @@ export type InternalMessage =
   | { kind: 'videoDownload'; pageUrl: string; title: string; option: VideoOption }
   | { kind: 'popupState'; tabId: number }
   | { kind: 'refreshStatus' }
-  | { kind: 'downloadMedia'; tabId: number; key: string }
+  | { kind: 'downloadMedia'; tabId: number; key: string; variant?: StreamQuality }
+  /** The qualities an HLS/DASH stream in the popup declares. */
+  | { kind: 'streamQualities'; tabId: number; key: string }
   /** The popup's Clear: forget the media found on this tab so far (#234). */
   | { kind: 'clearMedia'; tabId: number }
   | { kind: 'collect'; tabId: number; mode: BatchKind; frameId?: number }
@@ -62,4 +64,10 @@ export interface ActionResult {
   /** A failure the popup words itself, such as `page_blocked`. */
   code?: string;
   count?: number;
+}
+
+/** One quality of an HLS/DASH stream: its place in the manifest and its name ("720p"). */
+export interface StreamQuality {
+  index: number;
+  label: string;
 }

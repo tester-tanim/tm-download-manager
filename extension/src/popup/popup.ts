@@ -2,7 +2,7 @@ import { initLanguage, onLanguageChange, setDocumentLanguage, t } from '../share
 import { api, sendInternal } from '../shared/api';
 import { icons, brandMark } from '../shared/icons';
 import { type MediaItem, type StreamFamily, groupStreams, humanSize, variantLabel } from '../shared/media';
-import type { ActionResult, ConnectionInfo, PopupState } from '../shared/messages';
+import type { ActionResult, ConnectionInfo, PopupState, StreamQuality } from '../shared/messages';
 import type { BatchKind } from '../shared/protocol';
 
 setDocumentLanguage();
@@ -13,6 +13,10 @@ let state: PopupState | null = null;
 let busy = false;
 /** The rendition picked in each stream's row (by family key); the best one otherwise. */
 const chosen = new Map<string, string>();
+/** Qualities read from HLS/DASH manifests, by media key (empty while being read, or when there is one). */
+const qualities = new Map<string, StreamQuality[]>();
+/** The manifest quality picked in a row, by media key; the best one (first) otherwise. */
+const picked = new Map<string, number>();
 
 function esc(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -72,6 +76,11 @@ function chosenOf(g: StreamFamily): MediaItem {
   return g.ordered.find((m) => m.key === chosen.get(g.key)) ?? g.primary;
 }
 
+function qualityOf(key: string): StreamQuality | undefined {
+  const list = qualities.get(key) ?? [];
+  return list.find((q) => q.index === picked.get(key)) ?? list[0];
+}
+
 /** One row per stream (#230); a stream seen in several qualities gets a picker. */
 function mediaRow(g: StreamFamily): string {
   const m = chosenOf(g);
@@ -81,9 +90,16 @@ function mediaRow(g: StreamFamily): string {
           .map((v) => `<option value="${esc(v.key)}"${v === m ? ' selected' : ''}>${esc([variantLabel(v), humanSize(v.size)].filter(Boolean).join(' · '))}</option>`)
           .join('')}</select>`
       : '';
+  const manifest = picker ? [] : (qualities.get(m.key) ?? []);
+  const quality = manifest.length
+    ? `<select class="variant" data-stream="${esc(m.key)}" aria-label="${esc(t('quality'))}" title="${esc(t('quality'))}">${manifest
+        .map((q) => `<option value="${q.index}"${q === qualityOf(m.key) ? ' selected' : ''}>${esc(q.label)}</option>`)
+        .join('')}</select>`
+    : '';
+  const select = picker || quality;
   return `<div class="media" data-key="${esc(m.key)}">
     <span class="kind">${kindIcon(m)}</span>
-    <span class="tx"><span class="name" title="${esc(m.url)}">${esc(m.name)}</span><span class="meta${picker ? ' has-variant' : ''}"><span>${esc(mediaMeta(m, !!picker))}</span>${picker}</span></span>
+    <span class="tx"><span class="name" title="${esc(m.url)}">${esc(m.name)}</span><span class="meta${select ? ' has-variant' : ''}"><span>${esc(mediaMeta(m, !!select))}</span>${select}</span></span>
     <button class="btn" data-act="media" data-key="${esc(m.key)}">${icons.download(14)}${t('download')}</button>
   </div>`;
 }
@@ -135,7 +151,26 @@ async function load(): Promise<void> {
   if (s) {
     state = s;
     render();
+    void readQualities();
   }
+}
+
+/** Asks the app for the qualities of HLS/DASH streams not asked about yet, then shows the pickers. */
+async function readQualities(): Promise<void> {
+  if (!state) return;
+  const wanted = groupStreams(state.media)
+    .filter((g) => g.ordered.length === 1 && (g.primary.kind === 'hls' || g.primary.kind === 'dash') && !qualities.has(g.primary.key))
+    .slice(0, 4);
+  for (const g of wanted) qualities.set(g.primary.key, []);
+  await Promise.all(
+    wanted.map(async (g) => {
+      const list = await sendInternal<StreamQuality[]>({ kind: 'streamQualities', tabId, key: g.primary.key });
+      if (!list?.length) return;
+      qualities.set(g.primary.key, list);
+      // Not while a list is open: it would close under the pointer.
+      if (!(document.activeElement instanceof HTMLSelectElement)) renderMedia();
+    }),
+  );
 }
 
 /** Only the media list again: the rest of the popup (and what has focus there) stays. */
@@ -156,6 +191,7 @@ function follow(): void {
     if (!s || !state) return;
     state.media = s.media;
     renderMedia();
+    void readQualities();
   }, 700);
 }
 
@@ -180,7 +216,11 @@ async function act(el: HTMLElement): Promise<void> {
     let r: ActionResult | undefined;
     switch (a) {
       case 'media':
-        r = await sendInternal<ActionResult>({ kind: 'downloadMedia', tabId, key: el.dataset.key! });
+        {
+          const key = el.dataset.key!;
+          const variant = qualityOf(key);
+          r = await sendInternal<ActionResult>({ kind: 'downloadMedia', tabId, key, ...(variant ? { variant } : {}) });
+        }
         if (r?.ok) toast(t('sentToTmdm'));
         break;
       case 'clear':
@@ -188,6 +228,8 @@ async function act(el: HTMLElement): Promise<void> {
         if (r?.ok && state) {
           state.media = [];
           chosen.clear();
+          qualities.clear();
+          picked.clear();
           renderMedia();
         }
         break;
@@ -225,6 +267,10 @@ app.addEventListener('click', (e) => {
 });
 app.addEventListener('change', async (e) => {
   const t = e.target as HTMLInputElement;
+  if (t instanceof HTMLSelectElement && t.dataset.stream) {
+    picked.set(t.dataset.stream, Number(t.value));
+    return;
+  }
   if (t instanceof HTMLSelectElement && t.dataset.fam) {
     chosen.set(t.dataset.fam, t.value);
     renderMedia();

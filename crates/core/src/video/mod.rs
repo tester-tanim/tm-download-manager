@@ -247,6 +247,49 @@ impl VideoService {
         tools::resolve(Tool::Deno, d, &o).0.is_none()
     }
 
+    /// Installs yt-dlp and Deno when missing; returns what failed. The caller holds the lock.
+    async fn install_probe_tools(
+        &self,
+        http: &tools::Http,
+        o: &VideoOptions,
+        progress: &(impl Fn(ToolProgress) + Send + Sync),
+    ) -> Vec<String> {
+        let d = &self.inner.tools_dir;
+        let mut errors = Vec::new();
+        // TM Download Manager's own yt-dlp when there is none, or when the system's is too old for
+        // YouTube or doesn't run (#193). It then takes the system's place.
+        let need_ytdlp = match tools::resolve(Tool::YtDlp, d, o) {
+            (None, ..) => true,
+            (Some(p), ToolSource::System, _) => self.system_ytdlp_unusable(&p).await,
+            _ => false,
+        };
+        if need_ytdlp && let Err(e) = tools::install_ytdlp(http, d, o.channel, progress).await {
+            errors.push(format!("yt-dlp: {e}"));
+        }
+        if tools::resolve(Tool::Deno, d, o).0.is_none()
+            && let Err(e) = tools::install_deno(http, d, progress).await
+        {
+            errors.push(format!("deno: {e}"));
+        }
+        errors
+    }
+
+    /// The tools reading a page's formats needs: yt-dlp and Deno, not ffmpeg (#172).
+    pub async fn ensure_probe_tools(
+        &self,
+        progress: impl Fn(ToolProgress) + Send + Sync,
+    ) -> Result<()> {
+        let _guard = self.inner.install_lock.lock().await;
+        let o = self.options();
+        let http = self.http()?;
+        let errors = self.install_probe_tools(&http, &o, &progress).await;
+        if errors.is_empty() {
+            Ok(())
+        } else {
+            Err(VideoError::Other(errors.join("; ")))
+        }
+    }
+
     /// Download every missing tool (SHA-256 verified). A system ffmpeg is used
     /// when present (unless `prefer_system_ffmpeg` is false).
     pub async fn ensure_tools(
@@ -257,23 +300,7 @@ impl VideoService {
         let o = self.options();
         let d = self.inner.tools_dir.clone();
         let http = self.http()?;
-        let mut errors = Vec::new();
-
-        // TM Download Manager's own yt-dlp when there is none, or when the system's is too old for YouTube or
-        // doesn't run (#193). It then takes the system's place.
-        let need_ytdlp = match tools::resolve(Tool::YtDlp, &d, &o) {
-            (None, ..) => true,
-            (Some(p), ToolSource::System, _) => self.system_ytdlp_unusable(&p).await,
-            _ => false,
-        };
-        if need_ytdlp && let Err(e) = tools::install_ytdlp(&http, &d, o.channel, &progress).await {
-            errors.push(format!("yt-dlp: {e}"));
-        }
-        if tools::resolve(Tool::Deno, &d, &o).0.is_none()
-            && let Err(e) = tools::install_deno(&http, &d, &progress).await
-        {
-            errors.push(format!("deno: {e}"));
-        }
+        let mut errors = self.install_probe_tools(&http, &o, &progress).await;
         let (ff, ff_src, _) = tools::resolve(Tool::Ffmpeg, &d, &o);
         let fp = tools::resolve(Tool::Ffprobe, &d, &o).0;
         let need_ffmpeg = ff.is_none()

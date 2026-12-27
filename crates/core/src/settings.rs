@@ -648,6 +648,8 @@ pub struct Capture {
     pub video_button_style: String,
     /// Show the floating button only for videos at least this many seconds long (0 = always).
     pub video_min_duration_secs: u32,
+    /// Sites (wildcards) where the video button is not shown; files are still captured there.
+    pub video_hidden_sites: Vec<String>,
     /// The sites whose browser session TM Download Manager takes (#268): the cookies and the `Cookie` and
     /// `Authorization` headers the extension sends along, for files that need you signed in.
     pub browser_session: SessionSharing,
@@ -713,9 +715,10 @@ impl Default for Capture {
             private_windows: false,
             form_downloads: false,
             disabled_browsers: Vec::new(),
-            video_button: false,
+            video_button: true,
             video_button_style: "full".into(),
             video_min_duration_secs: 0,
+            video_hidden_sites: Vec::new(),
             browser_session: SessionSharing::All,
             session_sites: Vec::new(),
         }
@@ -901,6 +904,8 @@ pub struct Video {
     pub number_playlist_videos: bool,
     /// Put a playlist's videos in a folder named after the playlist (#375).
     pub playlist_folder: bool,
+    /// The last choice in the Download video window was "Audio only".
+    pub audio_only: bool,
 }
 
 impl Default for Video {
@@ -927,8 +932,9 @@ impl Default for Video {
             accelerate: true,
             cookies_from_browser: String::new(),
             file_template: "%(title)s [%(id)s].%(ext)s".into(),
-            number_playlist_videos: false,
-            playlist_folder: false,
+            number_playlist_videos: true,
+            playlist_folder: true,
+            audio_only: false,
         }
     }
 }

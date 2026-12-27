@@ -142,7 +142,10 @@ describe('settings normalization', () => {
     expect(s.holdToCapture).toBe(false);
     expect(normalizeSettings({ holdToCapture: true }).holdToCapture).toBe(true);
     expect(s.mimeTypes).toEqual(['video/']);
-    expect(s.showVideoButton).toBe(false);
+    expect(s.showVideoButton).toBe(true);
+    expect(s.videoMinDuration).toBe(0);
+    expect(normalizeSettings({ videoMinDuration: 90.6 }).videoMinDuration).toBe(90);
+    expect(normalizeSettings({ videoMinDuration: -1 }).videoMinDuration).toBe(0);
     expect(normalizeState(null).settingsSource).toBe('app');
     expect(normalizeState({ settingsSource: 'local', paused: true }).paused).toBe(true);
   });

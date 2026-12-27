@@ -2,7 +2,7 @@ import { t } from '../shared/i18n';
 /** Floating video button + popup media actions. */
 import type { NativeError } from '../shared/correlator';
 import { type ElementSource, type MediaItem, elementMedia, mediaDetail, mediaLabel, visibleMedia } from '../shared/media';
-import type { VideoOption, VideoOptionsResult } from '../shared/messages';
+import type { StreamQuality, VideoOption, VideoOptionsResult } from '../shared/messages';
 import type { VideoRequest, VideoStream } from '../shared/protocol';
 import { isExcluded, isVideoSite, locksAccount } from '../shared/rules';
 import { variantOptions } from '../shared/variants';
@@ -167,12 +167,23 @@ export async function sendVideo(pageUrl: string, title: string, option: VideoOpt
   if (reply.accepted === false) throw new Error(t('videoDeclined'));
 }
 
-/** Popup "Download" on a sniffed media item. */
-export async function downloadMedia(tabId: number, key: string): Promise<void> {
+/** The popup's qualities of an HLS/DASH stream, best first; none for one quality or a manifest
+ *  that isn't read (an excluded or account-locking site, a slow or failing one). */
+export async function streamQualities(tabId: number, key: string): Promise<StreamQuality[]> {
+  const [st, tab, media] = await Promise.all([getState(), tabInfo(tabId), getTabMedia(tabId)]);
+  const m = media.find((x) => x.key === key);
+  if (!m || isExcluded([m.frameUrl, tab?.url], st.settings.excludedSites) || locksAccount(m.url, m.frameUrl, tab?.url)) return [];
+  const options = await expandStream(m, 'stream', tab?.url ?? m.frameUrl ?? '', !!tab?.incognito);
+  return options.flatMap((o) => (o.stream?.variantIndex === undefined ? [] : [{ index: o.stream.variantIndex, label: o.label }]));
+}
+
+/** Popup "Download" on a sniffed media item, in the quality picked for it. */
+export async function downloadMedia(tabId: number, key: string, variant?: StreamQuality): Promise<void> {
   const tab = await tabInfo(tabId);
   const m = (await getTabMedia(tabId)).find((x) => x.key === key);
   if (!m) throw new Error(t('mediaGone'));
   // The tab's title without "(3) " and " | Facebook"; the stream's name when the tab names only the site (#321).
   const title = bestTitle(tab?.title, m.name) || tab?.title || m.name;
-  await sendVideo(tab?.url ?? m.frameUrl ?? '', title, { id: `s:${m.key}`, label: mediaLabel(m), group: 'stream', stream: streamOf(m) }, tab);
+  const stream = variant ? { ...streamOf(m), quality: variant.label, variantIndex: variant.index } : streamOf(m);
+  await sendVideo(tab?.url ?? m.frameUrl ?? '', title, { id: `s:${m.key}`, label: variant?.label ?? mediaLabel(m), group: 'stream', stream }, tab);
 }

@@ -108,7 +108,35 @@ export type ProxyMode = "none" | "system" | "http" | "socks5";
 export type Conflict = "ask" | "rename" | "overwrite";
 
 /** The parts of the core settings the UI edits. Unknown fields are kept by the core. */
+export interface VideoSettings {
+  ytdlpPath: string;
+  ffmpegPath: string;
+  autoUpdate: boolean;
+  preferredHeight: number;
+  preferredCodec: string;
+  container: "mp4" | "mkv" | "webm";
+  remuxToMp4: boolean;
+  removeAfterRemux: boolean;
+  audioFormat: string;
+  embedSubtitles: boolean;
+  writeSubtitles: boolean;
+  subtitleFormat: "srt" | "original";
+  subtitleLangs: string;
+  autoSubtitles: boolean;
+  embedThumbnail: boolean;
+  embedMetadata: boolean;
+  embedChapters: boolean;
+  sponsorblock: "off" | "mark" | "remove";
+  accelerate: boolean;
+  cookiesFromBrowser: string;
+  fileTemplate: string;
+  numberPlaylistVideos: boolean;
+  playlistFolder: boolean;
+  audioOnly: boolean;
+}
+
 export interface Settings {
+  video: VideoSettings;
   capture: {
     enabled: boolean;
     extensions: string[];
@@ -120,6 +148,10 @@ export interface Settings {
     formDownloads: boolean;
     mimeTypes: string[];
     disabledBrowsers: string[];
+    videoButton: boolean;
+    videoButtonStyle: "full" | "compact";
+    videoMinDurationSecs: number;
+    videoHiddenSites: string[];
   };
   general: {
     launchAtStartup: boolean;
@@ -240,6 +272,102 @@ export type ItemPatch = Partial<{
   password: string;
 }>;
 
+/** A video page waiting for its quality to be picked. */
+export interface VideoRequest {
+  id: string;
+  pageUrl: string;
+  title: string | null;
+  /** The quality picked in the browser's menu, if any. */
+  preselected: string | null;
+}
+
+export interface VideoChoice {
+  id: string;
+  kind: "video" | "audio";
+  label: string;
+  subLabel: string;
+  height?: number | null;
+  fps?: number | null;
+  hdr: boolean;
+  estSize?: number | null;
+  audioFormat?: string | null;
+  audioBitrateKbps?: number | null;
+  audioLang?: string;
+  [other: string]: unknown;
+}
+
+export interface Chapter {
+  start: number;
+  end: number;
+  title: string;
+}
+
+export interface SubtitleTrack {
+  lang: string;
+  name: string | null;
+  auto: boolean;
+}
+
+export interface PlaylistEntry {
+  url: string;
+  title: string | null;
+  duration: number | null;
+}
+
+export type VideoProbe =
+  | {
+      kind: "video";
+      title: string;
+      uploader: string | null;
+      channel: string | null;
+      duration: number | null;
+      isLive: boolean;
+      chapters: Chapter[];
+      subtitles: SubtitleTrack[];
+      choices: VideoChoice[];
+      audioLanguages?: string[];
+      hasDrm: boolean;
+      thumbnail: string | null;
+    }
+  | { kind: "playlist"; title: string | null; uploader: string | null; entries: PlaylistEntry[] };
+
+export interface VideoDecision {
+  captureId: string;
+  pageUrl: string;
+  choice: VideoChoice;
+  options: Record<string, unknown>;
+  saveDir?: string;
+  title?: string;
+  thumbnail?: string;
+  duration?: number;
+  entries: { url: string; title: string | null; index: number }[];
+  mode: StartMode;
+  oneAtATime?: boolean;
+  playlistFolder?: boolean;
+  section?: { start: number; end: number };
+  fileName?: string;
+  conflict?: Conflict;
+}
+
+export interface ToolInfo {
+  path: string | null;
+  version: string | null;
+  source: string;
+}
+
+export interface ToolStatus {
+  ytDlp: ToolInfo;
+  ffmpeg: ToolInfo;
+  ffprobe: ToolInfo;
+  deno: ToolInfo;
+}
+
+export interface ToolProgress {
+  tool: string;
+  downloaded: number;
+  total: number | null;
+}
+
 export type CoreEvent =
   | { type: "itemsAdded"; payload: Item[] }
   | { type: "itemUpdated"; payload: Item }
@@ -252,4 +380,5 @@ export type CoreEvent =
   | { type: "captureUpdated"; payload: Capture }
   | { type: "completed"; payload: Item }
   | { type: "failed"; payload: Item }
+  | { type: "toolsProgress"; payload: ToolProgress }
   | { type: "notify"; payload: { title: string; body: string } };

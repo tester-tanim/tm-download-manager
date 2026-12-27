@@ -14,6 +14,11 @@ import type {
   ItemDetails,
   ItemPatch,
   StartMode,
+  ToolStatus,
+  VideoChoice,
+  VideoDecision,
+  VideoProbe,
+  VideoRequest,
 } from "./types.ts";
 
 export const api = {
@@ -58,6 +63,18 @@ export const api = {
     invoke<void>("confirm_batch", { decision: { id, urls, mode } }),
   integrationStatus: () => invoke<Integration>("integration_status"),
   repairIntegration: () => invoke<void>("repair_integration"),
+  openVideoUrl: (url: string) => invoke<void>("open_video_url", { url }),
+  getVideo: (id: string) => invoke<VideoRequest | null>("get_video", { id }),
+  probeVideo: (url: string) => invoke<VideoProbe>("probe_video", { url }),
+  confirmVideo: (decision: VideoDecision) => invoke<void>("confirm_video", { decision }),
+  cancelVideo: (id: string) => invoke<void>("cancel_video", { id }),
+  videoFileName: (pageUrl: string, title: string, choice: VideoChoice, options: unknown) =>
+    invoke<string>("video_file_name", { pageUrl, title, choice, options }),
+  videoFileExists: (saveDir: string | null, fileName: string, audio: boolean) =>
+    invoke<boolean>("video_file_exists", { saveDir, fileName, audio }),
+  toolStatus: () => invoke<ToolStatus>("tool_status"),
+  ensureTools: () => invoke<ToolStatus>("ensure_tools"),
+  updateYtdlp: () => invoke<unknown>("update_ytdlp"),
 };
 
 export const onCoreEvent = (handler: (event: CoreEvent) => void) =>

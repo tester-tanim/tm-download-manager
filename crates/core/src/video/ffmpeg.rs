@@ -105,8 +105,8 @@ pub struct Cut {
     pub start: f64,
     /// Seconds.
     pub length: f64,
-    /// Seconds from the start of the main input (the video, or the audio source of an audio
-    /// output) to the part; set by the core once it knows where the pieces start.
+    /// Where the part starts on the main input's own timeline (the video, or the audio source of
+    /// an audio output), in seconds; set by the core once it has read the stream's index.
     #[serde(default)]
     pub main_offset: f64,
     /// The same for the separate audio input.
@@ -365,10 +365,15 @@ pub(crate) fn without_movie_timescale(args: &[String]) -> Vec<String> {
     out
 }
 
-/// `-ss <offset> -t <length>` before an input a part is cut out of (nothing for a whole video).
+/// `-seek_timestamp 1 -ss <offset> -t <length>` before an input a part is cut out of (nothing for
+/// a whole video). The offset is a timestamp, not a distance from the input's start: for pieces of
+/// a fragmented MP4 with an edit list (as YouTube's are) ffmpeg takes the file to start at 0, not
+/// at its first fragment, and the picture came out a minute late.
 fn cut_input(cut: Option<&Cut>, offset: impl Fn(&Cut) -> f64) -> Vec<String> {
     cut.map(|c| {
         vec![
+            s("-seek_timestamp"),
+            s("1"),
             s("-ss"),
             format!("{:.3}", offset(c).max(0.0)),
             s("-t"),

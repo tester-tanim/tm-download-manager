@@ -14,7 +14,18 @@ const A: &str = "https://www.youtube.com/watch?v=aaaaaaaaaaa";
 const B: &str = "https://www.youtube.com/watch?v=bbbbbbbbbbb";
 const C: &str = "https://www.youtube.com/watch?v=ccccccccccc";
 
+/// Playlist numbering and folders off, for the tests of each option switched on.
 async fn core_in(dir: &Path) -> Core {
+    let core = fresh_core(dir).await;
+    core.update_settings(
+        &json!({"video": {"numberPlaylistVideos": false, "playlistFolder": false}}),
+    )
+    .unwrap();
+    core
+}
+
+/// The settings a new user has, saving to `dir/dl`.
+async fn fresh_core(dir: &Path) -> Core {
     let core = Core::start(CoreOptions {
         data_dir: dir.join("data"),
         ipc: false,
@@ -49,6 +60,31 @@ fn decision(entries: serde_json::Value, extra: serde_json::Value) -> VideoDecisi
 
 fn names(items: &[tm_core::model::DownloadItem]) -> Vec<String> {
     items.iter().map(|i| i.file_name.clone()).collect()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_playlist_is_numbered_and_gets_its_own_folder_by_default() {
+    let tmp = tempfile::tempdir().unwrap();
+    let core = fresh_core(tmp.path()).await;
+    let items = core
+        .confirm_video(decision(
+            json!([{"url": A, "title": "First", "index": 1}, {"url": B, "title": "Second", "index": 2}]),
+            json!({}),
+        ))
+        .unwrap();
+    assert_eq!(
+        names(&items),
+        [
+            "01 - First [aaaaaaaaaaa].mkv",
+            "02 - Second [bbbbbbbbbbb].mkv"
+        ]
+    );
+    assert!(
+        items
+            .iter()
+            .all(|i| i.save_dir == tmp.path().join("dl").join("My playlist"))
+    );
+    core.shutdown().await;
 }
 
 /// #375: Settings › Video can put a playlist in a folder named after it, inside the folder

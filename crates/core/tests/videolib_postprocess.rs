@@ -127,11 +127,12 @@ fn args_part_cut() {
         ..Default::default()
     };
     let a = build_ffmpeg_args(&job, &inputs, Path::new("p.tmp.mp4")).join(" ");
-    // Each stream is read from its own offset for the part's length; the video (not the cover)
-    // is encoded again, the audio copied.
+    // Each stream is read from its own timestamp for the part's length; the video (not the
+    // cover) is encoded again, the audio copied.
     assert!(
         a.contains(
-            "-ss 1.250 -t 82.000 -i v.mp4 -ss 0.500 -t 82.000 -i a.m4a -i t.jpg \
+            "-seek_timestamp 1 -ss 1.250 -t 82.000 -i v.mp4 \
+             -seek_timestamp 1 -ss 0.500 -t 82.000 -i a.m4a -i t.jpg \
              -map 0:v:0 -map 1:a:0 -map 2:0 -c copy -c:v:0 libx264 -disposition:v:1 attached_pic"
         ),
         "{a}"
@@ -158,7 +159,10 @@ fn args_part_cut() {
         ..Default::default()
     };
     let a = build_ffmpeg_args(&job, &inputs, Path::new("a.tmp.mp3")).join(" ");
-    assert!(a.contains("-ss 0.750 -t 5.500 -i a.webm -map 0:a:0"), "{a}");
+    assert!(
+        a.contains("-seek_timestamp 1 -ss 0.750 -t 5.500 -i a.webm -map 0:a:0"),
+        "{a}"
+    );
 }
 
 #[test]
@@ -611,4 +615,115 @@ async fn local_part_is_cut_on_the_exact_frame() {
         .filter_map(|s| s["codec_name"].as_str())
         .collect();
     assert_eq!(codecs, ["h264", "aac"]);
+}
+
+/// Where the first box of a kind starts inside `start..end`, and its size.
+fn find_box(data: &[u8], start: usize, end: usize, kind: &[u8]) -> (usize, usize) {
+    let mut pos = start;
+    while pos + 8 <= end {
+        let size = u32::from_be_bytes(data[pos..pos + 4].try_into().unwrap()) as usize;
+        if &data[pos + 4..pos + 8] == kind {
+            return (pos, size);
+        }
+        pos += size;
+    }
+    panic!("no {} box", String::from_utf8_lossy(kind));
+}
+
+/// Gives the first track the edit list YouTube's streams have: the whole duration, from a media
+/// time above 0.
+fn add_edit_list(data: &mut Vec<u8>, duration: u32, media_time: u32) {
+    let (moov, moov_size) = find_box(data, 0, data.len(), b"moov");
+    let (trak, trak_size) = find_box(data, moov + 8, moov + moov_size, b"trak");
+    let (tkhd, tkhd_size) = find_box(data, trak + 8, trak + trak_size, b"tkhd");
+    let edts: Vec<u8> = [
+        36,
+        u32::from_be_bytes(*b"edts"),
+        28,
+        u32::from_be_bytes(*b"elst"),
+        0, // version and flags
+        1, // one entry
+        duration,
+        media_time,
+        0x0001_0000, // normal speed
+    ]
+    .into_iter()
+    .flat_map(u32::to_be_bytes)
+    .collect();
+    let at = tkhd + tkhd_size;
+    data.splice(at..at, edts.iter().copied());
+    for (pos, size) in [(moov, moov_size), (trak, trak_size)] {
+        data[pos..pos + 4].copy_from_slice(&((size + edts.len()) as u32).to_be_bytes());
+    }
+}
+
+/// A part from the middle of a fragmented MP4 with an edit list starts at once: ffmpeg takes such
+/// a piece to begin at 0 s, not at its first fragment, so the part is found by timestamp.
+#[tokio::test]
+async fn local_part_of_a_stream_with_an_edit_list_starts_at_once() {
+    if !have_ffmpeg() {
+        eprintln!("ffmpeg not on PATH, skipping");
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let whole = dir.path().join("whole.mp4");
+    ff(&[
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc=size=160x90:rate=30:duration=20",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "ultrafast",
+        "-pix_fmt",
+        "yuv420p",
+        "-g",
+        "60",
+        "-keyint_min",
+        "60",
+        "-sc_threshold",
+        "0",
+        "-movflags",
+        "frag_keyframe+empty_moov+global_sidx+default_base_moof",
+        whole.to_str().unwrap(),
+    ]);
+    let mut data = std::fs::read(&whole).unwrap();
+    add_edit_list(&mut data, 20_000, 1024);
+    let ix = tm_core::video::index::parse(&data, Some(data.len() as u64)).unwrap();
+    // A little past the end: the edit list moves the pictures 2 frames earlier.
+    let span = ix.span(9.0, 15.0).unwrap();
+    assert!(
+        span.start > 1.0,
+        "the piece should start late: {}",
+        span.start
+    );
+    let piece = dir.path().join("in.f133.mp4");
+    let mut bytes = ix.init.clone();
+    bytes.extend_from_slice(&data[span.from as usize..span.to as usize]);
+    std::fs::write(&piece, bytes).unwrap();
+
+    let out = dir.path().join("part/p.mp4");
+    let mut job = base_job(&out);
+    job.metadata = None;
+    job.embed_subtitles = false;
+    job.embed_thumbnail = false;
+    job.embed_chapters = false;
+    job.chapters.clear();
+    job.inputs = vec![inp(StreamRole::Video, &piece, None, Some("avc1.64000c"))];
+    job.cut = Some(Cut {
+        start: 9.0,
+        length: 5.0,
+        main_offset: 9.0,
+        audio_offset: 0.0,
+    });
+    job.duration = Some(5.0);
+    service()
+        .postprocess(&job, None, CancellationToken::new())
+        .await
+        .unwrap();
+    let p = probe(&out);
+    let video = &p["streams"][0];
+    assert_eq!(video["start_time"], "0.000000");
+    assert_eq!(video["nb_frames"], "150");
 }

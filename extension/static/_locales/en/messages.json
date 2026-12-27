@@ -211,6 +211,9 @@
   "excludeSites": {
     "message": "Never capture on these sites"
   },
+  "hiddenSites": {
+    "message": "Hide the video button on these sites"
+  },
   "excludeSitesHint": {
     "message": "One per line: $value1$, $value2$ or $value3$.",
     "placeholders": {

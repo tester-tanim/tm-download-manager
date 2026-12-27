@@ -25,7 +25,11 @@ if (!window.__tmdmContentLoaded) {
     setBypassKey(st.settings.bypassKey);
     button.setVideoSites(st.settings.videoSites);
     button.setStyle(st.settings.videoButtonStyle);
-    const enable = () => button.setEnabled(st.settings.showVideoButton && !isExcluded([location.href], st.settings.excludedSites));
+    button.setMinDuration(st.settings.videoMinDuration);
+    const enable = () => {
+      const off = [...st.settings.excludedSites, ...st.settings.videoHiddenSites];
+      button.setEnabled(st.settings.showVideoButton && !isExcluded([location.href], off));
+    };
     if (document.documentElement) enable();
     else document.addEventListener('DOMContentLoaded', enable, { once: true });
   };

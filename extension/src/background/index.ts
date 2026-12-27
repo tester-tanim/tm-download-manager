@@ -19,7 +19,7 @@ import { initRequestTracking } from './requests';
 import { clearTab, getTabMedia, initSniffer, onTabMediaChanged } from './sniffer';
 import { applyAppSettings, getConnection, getState, markConnected, markFailure, onConnectionChange, updateState } from './state';
 import { isAllowedSender } from './sender';
-import { downloadMedia, sendVideo, videoOptions } from './video';
+import { downloadMedia, sendVideo, streamQualities, videoOptions } from './video';
 
 export { isAllowedSender };
 
@@ -117,8 +117,10 @@ async function handle(msg: InternalMessage, sender: chrome.runtime.MessageSender
         /* state already updated by onResult */
       }
       return getConnection();
+    case 'streamQualities':
+      return streamQualities(msg.tabId, msg.key);
     case 'downloadMedia':
-      await downloadMedia(msg.tabId, msg.key);
+      await downloadMedia(msg.tabId, msg.key, msg.variant);
       return { ok: true } satisfies ActionResult;
     case 'clearMedia':
       clearTab(msg.tabId);

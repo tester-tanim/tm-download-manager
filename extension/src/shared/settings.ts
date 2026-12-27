@@ -74,10 +74,12 @@ export const DEFAULT_SETTINGS: CaptureSettings = {
   excludedSites: [],
   bypassKey: 'alt',
   holdToCapture: false,
-  showVideoButton: false,
+  showVideoButton: true,
   capturePrivate: false,
   captureForms: false,
   videoButtonStyle: 'full',
+  videoMinDuration: 0,
+  videoHiddenSites: [],
   videoSites: DEFAULT_VIDEO_SITES,
 };
 
@@ -114,6 +116,11 @@ export function normalizeSettings(input: unknown, base: CaptureSettings = DEFAUL
     showVideoButton: bool('showVideoButton', base.showVideoButton),
     videoButtonStyle:
       p.videoButtonStyle === 'compact' || p.videoButtonStyle === 'full' ? p.videoButtonStyle : base.videoButtonStyle,
+    videoMinDuration:
+      typeof p.videoMinDuration === 'number' && Number.isFinite(p.videoMinDuration) && p.videoMinDuration >= 0
+        ? Math.floor(p.videoMinDuration)
+        : base.videoMinDuration,
+    videoHiddenSites: stringList(p.videoHiddenSites, base.videoHiddenSites, (s) => s.toLowerCase()),
     videoSites: stringList(p.videoSites, base.videoSites, (s) => s.toLowerCase().replace(/^\*\./, '')),
   };
 }

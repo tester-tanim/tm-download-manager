@@ -108,6 +108,15 @@ export function CaptureWindow({ id }: { id: string }) {
         </span>
       )}
       {capture.probeError && <span className="error">{capture.probeError}</span>}
+      {capture.kind === "http" && capture.mime?.startsWith("text/html") && (
+        <div className="inline">
+          <span className="note">{t("capture.webPage")}</span>
+          <button type="button" className="button"
+            onClick={() => void run(api.openVideoUrl(capture.url).then(() => api.cancelCapture(id))).then((ok) => ok && close())}>
+            {t("capture.findVideo")}
+          </button>
+        </div>
+      )}
       {capture.needsAuth && (
         <div className="inline">
           <input placeholder={t("add.username")} value={username} onChange={(e) => setUsername(e.target.value)} />

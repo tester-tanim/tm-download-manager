@@ -427,6 +427,8 @@ mod tests {
                 file_name: name.into(),
                 url: "https://example.org/media".into(),
                 save_dir: tmp.path().into(),
+                // A job reports its end while the download runs.
+                status: Status::Downloading,
                 ..Default::default()
             }])
             .unwrap();

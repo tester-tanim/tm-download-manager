@@ -1038,6 +1038,16 @@ impl VideoJob {
                 snaps.iter().map(|s| s.active_connections).sum(),
             )
         };
+        // A resumed download first reads the page again: until the job has bytes of its own,
+        // keep showing what an earlier run fetched instead of 0.
+        let downloaded = if downloaded == 0
+            && item.resumable != Some(false)
+            && matches!(st.status, Status::Connecting | Status::Downloading)
+        {
+            item.downloaded
+        } else {
+            downloaded
+        };
         let eta = if handles.is_empty() {
             st.eta
         } else {
@@ -1255,7 +1265,7 @@ impl VideoJob {
                         .iter()
                         .find(|s| s.role == role)
                         .and_then(|s| found.get(&s.file_name))
-                        .map(|p| (cut.start - p.start).max(0.0))
+                        .map(|p| p.seek)
                 };
                 let (video, audio, muxed) = (
                     offset(StreamRole::Video),
@@ -1494,6 +1504,15 @@ fn outdated_ytdlp(message: &str) -> bool {
         && (m.contains("http error 403") || m.contains("confirm you are on the latest version"))
 }
 
+/// A tool download's progress, for the window waiting on it.
+fn tool_progress(p: crate::video::ToolProgress) -> CoreEvent {
+    CoreEvent::ToolsProgress {
+        tool: format!("{:?}", p.tool).to_lowercase(),
+        downloaded: p.downloaded,
+        total: p.total,
+    }
+}
+
 /// Installs yt-dlp and deno on first use, and TM Download Manager's own yt-dlp when the system's is too old for
 /// YouTube (#43). Offline, an old yt-dlp still works for other sites, so only a tool that is
 /// still missing is an error.
@@ -1503,15 +1522,7 @@ async fn prepare_video_tools(core: &Core) -> Result<()> {
         return Ok(());
     }
     let c = core.clone();
-    let installed = video
-        .ensure_tools(move |p| {
-            c.emit(CoreEvent::ToolsProgress {
-                tool: format!("{:?}", p.tool).to_lowercase(),
-                downloaded: p.downloaded,
-                total: p.total,
-            })
-        })
-        .await;
+    let installed = video.ensure_tools(move |p| c.emit(tool_progress(p))).await;
     if let Err(e) = installed {
         let status = video.tool_status().await;
         if status.yt_dlp.path.is_none() || status.deno.path.is_none() {
@@ -1519,6 +1530,8 @@ async fn prepare_video_tools(core: &Core) -> Result<()> {
         }
         tracing::warn!("{e}; using the yt-dlp that is there");
     }
+    // HLS and DASH downloads use the same ffmpeg.
+    core.sync_ffmpeg_path().await;
     Ok(())
 }
 
@@ -1530,8 +1543,9 @@ struct PartPiece {
     /// Bytes `[from, to)` of the stream.
     from: u64,
     to: u64,
-    /// Seconds at which the pieces start (on a keyframe, at or before the part).
-    start: f64,
+    /// Where the part starts on the stream's own timeline (the pieces start on a keyframe at or
+    /// before it).
+    seek: f64,
     /// The temp file the bytes are downloaded to (named after the range, so a resumed download
     /// only continues the same bytes).
     body: String,
@@ -1579,8 +1593,10 @@ async fn find_part(
                 Err(e) => return Err(anyhow!("{e}")),
             }
         };
+        // The index counts on the stream's timeline, which need not start at 0.
+        let seek = ix.pieces.first().map_or(0.0, |p| p.start) + cut.start;
         let span = ix
-            .span(cut.start, cut.start + cut.length)
+            .span(seek, seek + cut.length)
             .ok_or_else(|| anyhow!("the part is not in the stream's index"))?;
         tracing::info!(
             "part {:.2}-{:.2} s: {} bytes {}-{} ({:.1} of {:.1} MB), from {:.2} s",
@@ -1599,7 +1615,7 @@ async fn find_part(
                 init: ix.init,
                 from: span.from,
                 to: span.to,
-                start: span.start,
+                seek,
                 body: format!("{}.{}-{}.piece", s.file_name, span.from, span.to),
             },
         );
@@ -2189,7 +2205,17 @@ async fn run_probe_video(
     // Reading the formats needs yt-dlp and Deno, not ffmpeg: an ffmpeg download that broke off
     // made the window wait for all of ffmpeg again (#172). The download installs it.
     if video.needs_probe_tools().await {
-        prepare_video_tools(core).await?;
+        let c = core.clone();
+        let installed = video
+            .ensure_probe_tools(move |p| c.emit(tool_progress(p)))
+            .await;
+        if let Err(e) = installed {
+            let status = video.tool_status().await;
+            if status.yt_dlp.path.is_none() || status.deno.path.is_none() {
+                return Err(anyhow!("{e}"));
+            }
+            tracing::warn!("{e}; using the yt-dlp that is there");
+        }
     }
     // The qualities are listed by `current_choices`, for the settings at the time of asking.
     let probe = video
@@ -2325,13 +2351,7 @@ impl Core {
         let status = self
             .0
             .video
-            .ensure_tools(move |p| {
-                c.emit(CoreEvent::ToolsProgress {
-                    tool: format!("{:?}", p.tool).to_lowercase(),
-                    downloaded: p.downloaded,
-                    total: p.total,
-                })
-            })
+            .ensure_tools(move |p| c.emit(tool_progress(p)))
             .await
             .map_err(|e| anyhow!("{e}"))?;
         self.sync_ffmpeg_path().await;
@@ -2393,6 +2413,38 @@ impl Core {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_resumed_video_keeps_its_progress_while_the_page_is_read() {
+        let job = |status| VideoJob {
+            serial: 0,
+            state: Mutex::new(VideoState {
+                status,
+                detail: None,
+                downloaded: 0,
+                total: None,
+                fraction: None,
+                speed: 0,
+                eta: None,
+            }),
+            handles: Mutex::new(Vec::new()),
+            cancel: CancellationToken::new(),
+            stop: Mutex::new(None),
+        };
+        let item = DownloadItem {
+            downloaded: 100,
+            size: Some(400),
+            ..Default::default()
+        };
+        let shown = job(Status::Connecting).progress(&item);
+        assert_eq!((shown.downloaded, shown.size), (100, Some(400)));
+        // A part of a video starts over, so it starts at 0.
+        let part = DownloadItem {
+            resumable: Some(false),
+            ..item
+        };
+        assert_eq!(job(Status::Connecting).progress(&part).downloaded, 0);
+    }
 
     #[test]
     fn the_video_window_chooses_subtitle_files_for_one_video() {

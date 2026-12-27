@@ -4,9 +4,9 @@ use std::path::{Path, PathBuf};
 
 use tauri::{AppHandle, State, WebviewWindow};
 use tauri_plugin_opener::OpenerExt;
-use tm_core::events::{BatchInfo, CaptureInfo, CaptureSource};
+use tm_core::events::{BatchInfo, CaptureInfo, CaptureSource, VideoCapture};
 use tm_core::manager::{
-    BatchDecision, Bootstrap, CaptureDecision, Core, ItemDetails, ItemPatch, NewItem,
+    BatchDecision, Bootstrap, CaptureDecision, Core, ItemDetails, ItemPatch, NewItem, VideoDecision,
 };
 use tm_core::model::{Activity, Category, DownloadItem, Status};
 use tm_core::network::Adapter;
@@ -302,4 +302,78 @@ pub async fn get_batch(core: State<'_, Core>, id: String) -> Cmd<Option<BatchInf
 pub async fn confirm_batch(core: State<'_, Core>, decision: BatchDecision) -> Cmd {
     core.confirm_batch(decision).map_err(err)?;
     Ok(())
+}
+
+/// Opens the Download video window for any page: yt-dlp reads far more sites than the app
+/// recognizes by their address.
+#[tauri::command]
+pub async fn open_video_url(core: State<'_, Core>, url: String) -> Cmd {
+    if !(url.starts_with("http://") || url.starts_with("https://")) {
+        return Err("Enter an http or https address".into());
+    }
+    core.open_video(url, None, Vec::new(), None);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn get_video(core: State<'_, Core>, id: String) -> Cmd<Option<VideoCapture>> {
+    Ok(core.pending_video(&id))
+}
+
+/// The formats of a video page, or the entries of a playlist (yt-dlp; installs it first).
+#[tauri::command]
+pub async fn probe_video(core: State<'_, Core>, url: String) -> Cmd<serde_json::Value> {
+    core.probe_video_for_window(&url).await.map_err(err)
+}
+
+#[tauri::command]
+pub async fn confirm_video(core: State<'_, Core>, decision: VideoDecision) -> Cmd {
+    core.confirm_video(decision).map_err(err)?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn cancel_video(core: State<'_, Core>, id: String) -> Cmd {
+    core.cancel_video(&id);
+    Ok(())
+}
+
+/// The name a single video would get with this quality and these options.
+#[tauri::command]
+pub async fn video_file_name(
+    core: State<'_, Core>,
+    page_url: String,
+    title: String,
+    choice: serde_json::Value,
+    options: serde_json::Value,
+) -> Cmd<String> {
+    Ok(core.video_file_name(&page_url, &title, &choice, &options))
+}
+
+/// Whether a file of this name is already in the folder the video would be saved into.
+#[tauri::command]
+pub async fn video_file_exists(
+    core: State<'_, Core>,
+    save_dir: Option<PathBuf>,
+    file_name: String,
+    audio: bool,
+) -> Cmd<bool> {
+    Ok(core.video_file_exists(save_dir, &file_name, audio))
+}
+
+/// Which video tools (yt-dlp, ffmpeg, ffprobe, Deno) are there, and their versions.
+#[tauri::command]
+pub async fn tool_status(core: State<'_, Core>) -> Cmd<serde_json::Value> {
+    Ok(core.tool_status().await)
+}
+
+/// Downloads the video tools that are missing (official releases, SHA-256 checked).
+#[tauri::command]
+pub async fn ensure_tools(core: State<'_, Core>) -> Cmd<serde_json::Value> {
+    core.ensure_tools().await.map_err(err)
+}
+
+#[tauri::command]
+pub async fn update_ytdlp(core: State<'_, Core>) -> Cmd<serde_json::Value> {
+    core.update_ytdlp().await.map_err(err)
 }

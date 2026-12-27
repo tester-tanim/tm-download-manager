@@ -625,3 +625,35 @@ async fn hls_with_separate_sound_gets_an_ffmpeg() {
         assert!(streams.contains(&"audio".to_string()), "{streams:?}");
     }
 }
+
+/// A stream ffmpeg can't repackage (here its segments aren't video at all) is saved as it came,
+/// and an asked-for `.ts` name keeps the source's format without ffmpeg.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn hls_that_ffmpeg_cannot_remux_is_kept_as_downloaded() {
+    if !ffmpeg_available() {
+        eprintln!("SKIPPED: ffmpeg not found");
+        return;
+    }
+    let fixture = HlsFixture::synthetic(1, 4, 20_000, 9);
+    let srv = server(ServerConfig {
+        hls: Some(fixture.clone()),
+        ..Default::default()
+    })
+    .await;
+    for name in ["clip.mp4", "clip.ts"] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut req = media_request(&srv.url("/hls/master.m3u8"), dir.path(), true);
+        req.destination.file_name = Some(name.into());
+        let done = wait(&engine().start_media(req, None, vec![]), 60)
+            .await
+            .unwrap();
+        assert_eq!(done.path, dir.path().join("clip.ts"), "{name}");
+        assert_eq!(
+            sha256_file(&done.path),
+            sha256(&fixture.expected_variant_bytes(0))
+        );
+        assert!(done.warning.is_some(), "{name}");
+        // Nothing left of the work folder or the failed MP4.
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1, "{name}");
+    }
+}

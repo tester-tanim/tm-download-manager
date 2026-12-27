@@ -245,6 +245,22 @@ pub(crate) fn name_from_url(url: &str) -> String {
     }
 }
 
+/// A stream's address names its playlist (`index.m3u8`); the download is the video in it.
+fn stream_file_name(name: String, kind: ItemKind) -> String {
+    if !matches!(kind, ItemKind::Hls | ItemKind::Dash) {
+        return name;
+    }
+    match name.rsplit_once('.') {
+        Some((stem, ext))
+            if ext.eq_ignore_ascii_case("m3u8") || ext.eq_ignore_ascii_case("mpd") =>
+        {
+            format!("{stem}.mp4")
+        }
+        Some(_) => name,
+        None => format!("{name}.mp4"),
+    }
+}
+
 /// The stream kind of a link added as a plain file whose server sent a playlist's type.
 fn stream_kind(kind: ItemKind, mime: Option<&str>) -> Option<ItemKind> {
     if kind != ItemKind::Http {
@@ -334,6 +350,7 @@ impl Core {
             .clone()
             .map(|f| super::sanitize_name(&f))
             .unwrap_or_else(|| name_from_url(&n.url));
+        let file_name = stream_file_name(file_name, kind);
         let category = n.category.clone().unwrap_or_else(|| {
             let st = self.0.state.lock();
             categories::classify(&st.categories, &file_name)
@@ -503,6 +520,7 @@ impl Core {
             .map(|f| super::sanitize_name(&f))
             .or_else(|| fallback_name.clone())
             .unwrap_or_else(|| name_from_url(&n.url));
+        let file_name = stream_file_name(file_name, kind);
         let category = {
             let st = self.0.state.lock();
             categories::classify(&st.categories, &file_name)
@@ -1053,7 +1071,11 @@ impl Core {
             },
             None => Default::default(),
         };
-        self.probe_video(page_url, ctx).await
+        self.probe_video(page_url, ctx).await.map_err(|e| {
+            let raw = format!("{e:#}");
+            tracing::info!("probe {page_url}: {raw}");
+            anyhow!(readable_probe_error(&raw))
+        })
     }
 
     /// Resolve formats of a video page (yt-dlp).
@@ -1284,6 +1306,25 @@ impl Core {
 
     /// Whether the video window's file is already in its folder, so the window can ask before
     /// replacing it (#108). No folder means the Video (or Music) category's.
+    /// The file name a single video would be given, for the Download video window: the name
+    /// template with what is known before the download.
+    pub fn video_file_name(
+        &self,
+        page_url: &str,
+        title: &str,
+        choice: &serde_json::Value,
+        options: &serde_json::Value,
+    ) -> String {
+        let settings = self.settings();
+        let ext = jobs::video_ext(choice, options, &settings);
+        let stem = crate::video::template::render_name(
+            &settings.video.file_template,
+            &known_fields(title, page_url, None),
+            &ext,
+        );
+        format!("{}.{ext}", super::sanitize_name(&stem))
+    }
+
     pub fn video_file_exists(
         &self,
         save_dir: Option<PathBuf>,
@@ -1680,6 +1721,8 @@ impl Core {
             "holdToCapture": s.capture.hold_to_capture,
             "showVideoButton": s.capture.video_button,
             "videoButtonStyle": s.capture.video_button_style,
+            "videoMinDuration": s.capture.video_min_duration_secs,
+            "videoHiddenSites": s.capture.video_hidden_sites,
             "videoSites": VIDEO_SITES,
             "capturePrivate": s.capture.private_windows,
             "captureForms": s.capture.form_downloads,
@@ -2326,6 +2369,27 @@ pub(crate) fn readable_probe_error(raw: &str) -> String {
         // the video module's own explanation (see its error.rs), already readable.
         return raw.trim().to_string();
     }
+    if m.contains("drm") {
+        return DRM_REFUSED.into();
+    }
+    let blocked = [
+        "not available in your country",
+        // "The uploader has not made this video available in your country"
+        "made this video available in your country",
+        "not available in your region",
+        "not available from your location",
+        "blocked it in your country",
+        "blocked in your country",
+        "geo restrict",
+        "geo-restrict",
+        "georestrict",
+    ];
+    if blocked.iter().any(|w| m.contains(w)) {
+        return "This video is not available in your country.".into();
+    }
+    if m.contains("not a bot") {
+        return "The site is checking that you're not a robot. Wait a while and try again, or turn on \"Use the sign-in cookies of a browser\" in Settings › Video.".into();
+    }
     let login = [
         "/login",
         "authwall",
@@ -2367,6 +2431,25 @@ pub(crate) fn readable_probe_error(raw: &str) -> String {
         .trim_end_matches([',', '.', ' ']);
     let short: String = first.chars().take(160).collect();
     format!("TM Download Manager couldn't read this page: {short}.")
+}
+
+const DRM_REFUSED: &str =
+    "This video is copy-protected (DRM). TM Download Manager does not download protected content.";
+
+/// A video or stream download's failure in plain words. Errors that are neither yt-dlp's nor
+/// about copy protection stay as they are.
+pub(crate) fn readable_download_error(raw: &str) -> String {
+    // The app's own stream downloader names protection in these two ways.
+    if raw.contains("DRM-protected DASH") || raw.contains("encrypted HLS (DRM)") {
+        return DRM_REFUSED.into();
+    }
+    if !raw.contains("yt-dlp failed") {
+        return raw.to_string();
+    }
+    if raw.to_ascii_lowercase().contains("http error 403") {
+        return "The site refused the download. Try again; if it keeps happening, check for a newer yt-dlp in Settings › Video.".into();
+    }
+    readable_probe_error(raw).replace("couldn't read this page", "couldn't get this video")
 }
 
 /// `a` is an older version than `b` (dotted numbers; anything unparsable compares as 0).
@@ -2765,7 +2848,20 @@ mod name_template_tests {
 
 #[cfg(test)]
 mod probe_message_tests {
-    use super::{not_a_single_video, readable_probe_error, version_older};
+    use super::{
+        ItemKind, not_a_single_video, readable_download_error, readable_probe_error,
+        stream_file_name, version_older,
+    };
+
+    #[test]
+    fn streams_are_named_as_videos() {
+        let name = |n: &str, kind| stream_file_name(n.into(), kind);
+        assert_eq!(name("index.m3u8", ItemKind::Hls), "index.mp4");
+        assert_eq!(name("manifest.MPD", ItemKind::Dash), "manifest.mp4");
+        assert_eq!(name("stream", ItemKind::Hls), "stream.mp4");
+        assert_eq!(name("Talk.mp4", ItemKind::Hls), "Talk.mp4");
+        assert_eq!(name("list.m3u8", ItemKind::Http), "list.m3u8");
+    }
 
     #[test]
     fn feed_and_profile_pages_of_post_only_sites_are_not_probed() {
@@ -2828,6 +2924,25 @@ mod probe_message_tests {
         );
         let cookies = "yt-dlp failed (exit code 1): Could not copy Chrome cookie database\n\nTip: TM Download Manager couldn't read the cookies of the browser chosen under Settings";
         assert!(readable_probe_error(cookies).contains("couldn't read the cookies"));
+        let bot = "yt-dlp failed (exit code 1): [youtube] x: Sign in to confirm you’re not a bot.";
+        assert!(readable_download_error(bot).starts_with("The site is checking"));
+        let drm = "yt-dlp failed (exit code 1): This video is DRM protected";
+        assert!(readable_probe_error(drm).contains("copy-protected"));
+        let geo = "ERROR: The uploader has not made this video available in your country";
+        assert_eq!(
+            readable_probe_error(geo),
+            "This video is not available in your country."
+        );
+        let refused =
+            "yt-dlp failed (exit code 1): unable to download video data: HTTP Error 403: Forbidden";
+        assert!(readable_download_error(refused).starts_with("The site refused"));
+        assert_eq!(readable_download_error("disk full"), "disk full");
+        for stream in [
+            "This download is not supported: DRM-protected DASH (ContentProtection).",
+            "This download is not supported: SAMPLE-AES encrypted HLS (DRM).",
+        ] {
+            assert!(readable_download_error(stream).contains("copy-protected"));
+        }
     }
 
     #[test]
@@ -3123,12 +3238,12 @@ mod file_name_tests {
             part[0].request.as_ref().unwrap()["section"],
             json!({"start": 83.0, "end": 165.0})
         );
-        // Playlist entries keep their own titles.
+        // Playlist entries keep their own titles, numbered by their place in the playlist.
         let list = add(json!({
             "fileName": "Bunny",
             "entries": [{"url": "https://www.youtube.com/watch?v=aaaaaaaaaaa", "title": "First", "index": 1}],
         }));
-        assert_eq!(list[0].file_name, "First [aaaaaaaaaaa].mp4");
+        assert_eq!(list[0].file_name, "01 - First [aaaaaaaaaaa].mp4");
 
         // #108: the same video saved again keeps the earlier file, unless asked to replace it.
         let dl = tmp.path().join("dl");

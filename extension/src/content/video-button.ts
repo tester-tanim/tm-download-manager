@@ -209,6 +209,13 @@ export class VideoButton {
   private placed = { x: 0, y: 0 };
   private moved: ((spot: ButtonSpot) => void) | null = null;
 
+  private minDuration = 0;
+
+  /** No button on videos shorter than this many seconds; unknown lengths and live ones still get it. */
+  setMinDuration(seconds: number): void {
+    this.minDuration = seconds;
+  }
+
   setVideoSites(sites: string[]): void {
     this.videoSites = sites;
   }
@@ -569,6 +576,7 @@ export class VideoButton {
       const r = t.getBoundingClientRect();
       if (!inside(r, x, y)) continue;
       if (!eligible(v, v.getBoundingClientRect())) continue;
+      if (this.minDuration > 0 && v.duration < this.minDuration) continue;
       const key = videoIdentity(v);
       if (this.isDismissed(v, key)) continue;
       found = v;

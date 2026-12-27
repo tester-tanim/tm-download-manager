@@ -27,7 +27,8 @@ const ICONS: Record<string, typeof FileIcon> = {
 };
 
 export function CategoryIcon({ name, size = 16 }: { name: string; size?: number }) {
-  const Icon = ICONS[name] ?? FileIcon;
+  // Categories are stored with names like "cat-video".
+  const Icon = ICONS[name.replace(/^cat-/, "")] ?? FileIcon;
   return <Icon size={size} aria-hidden />;
 }
 

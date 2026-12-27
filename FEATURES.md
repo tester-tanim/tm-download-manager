@@ -28,24 +28,26 @@ The number in brackets is the milestone that delivers it.
 - [x] Use server timestamp
 
 ## B. Video, audio and streams [4]
-- [ ] YouTube and other yt-dlp sites: MP4 up to 8K/HDR
-- [ ] Audio only (MP3 and other formats)
-- [ ] Quality and codec choice
-- [ ] Subtitles (embedded, SRT, VTT)
-- [ ] Audio language
-- [ ] Chapters, thumbnail, metadata
+- [x] YouTube and other yt-dlp sites: MP4 up to 8K/HDR (run up to 4K; 8K and HDR not tried)
+- [x] Audio only (MP3 and other formats)
+- [x] Quality and codec choice
+- [x] Subtitles (embedded, SRT, VTT)
+- [x] Audio language (a test stream; no multi-language site tried)
+- [x] Chapters, thumbnail, metadata
 - [ ] SponsorBlock
-- [ ] Playlists (numbered, own folder)
-- [ ] Download part of a video (time range or chapter)
-- [ ] HLS streams
-- [ ] DASH streams
-- [ ] AES-128 HLS
-- [ ] TS and MKV to MP4 without re-encoding
-- [ ] File name templates
+- [x] Playlists (numbered, own folder)
+- [x] Download part of a video (time range or chapter)
+- [x] HLS streams
+- [x] DASH streams
+- [x] AES-128 HLS
+- [x] TS and MKV to MP4 without re-encoding
+- [x] File name templates
 - [ ] Cookies from browser
-- [ ] DRM content refused
+- [x] DRM content refused
 
 ## C. Torrents [6]
+Skipped at your request (2026-12-27).
+
 - [ ] Magnet links and `.torrent` files
 - [ ] File selection
 - [ ] Peers and pieces view
@@ -117,12 +119,12 @@ The number in brackets is the milestone that delivers it.
 - [x] Firefox
 - [x] Take over downloads with cookies, referrer, user agent, POST data
 - [x] Bypass key and "only with key" mode
-- [ ] "Download video" button over players [4]
-- [ ] Popup listing detected streams with qualities [4]
+- [x] "Download video" button over players [4]
+- [x] Popup listing detected streams with qualities [4]
 - [x] Right-click: download link
 - [x] Right-click: download all links, images, videos
-- [ ] Rules: file types, MIME types, minimum size, excluded and hidden sites
-- [ ] Minimum video duration rule [4]
+- [x] Rules: file types, MIME types, minimum size, excluded and hidden sites
+- [x] Minimum video duration rule [4]
 - [x] Connection status, launch app if closed
 - [x] "Repair integration" button
 - [x] Browser continues the download if the app cannot take it
@@ -185,12 +187,12 @@ The number in brackets is the milestone that delivers it.
 - [x] Store packages for Chrome, Edge, Mozilla, with publishing steps
 
 ### Video [4]
-- [ ] Remember last choices, preferred format and subtitle languages
-- [ ] Audio presets
-- [ ] Channel downloads
-- [ ] Selective playlist items
-- [ ] Automatic tagging
-- [ ] Video jobs use normal queues
+- [x] Remember last choices, preferred format and subtitle languages
+- [x] Audio presets
+- [x] Channel downloads
+- [x] Selective playlist items
+- [x] Automatic tagging
+- [x] Video jobs use normal queues
 - [ ] Refresh expired media URLs
 
 ### Organising [5]
@@ -201,6 +203,8 @@ The number in brackets is the milestone that delivers it.
 - [ ] Bandwidth monitor, history, dashboard
 
 ### Torrents [6]
+Skipped at your request (2026-12-27).
+
 - [ ] Download and upload limits, global and per torrent
 - [ ] DHT, PEX, LSD (off for private torrents)
 - [ ] Seeding management with ratio and time limits
@@ -265,12 +269,12 @@ The number in brackets is the milestone that delivers it.
 - [x] Delete stored cookies and login data once unused, and on removal
 
 ### Video [4]
-- [ ] Clear messages for geo-restricted or unavailable media
-- [ ] Merge separate audio and video
-- [ ] Container and codec compatibility check
-- [ ] Resume where the source allows
-- [ ] Estimated size
-- [ ] Video history
+- [x] Clear messages for geo-restricted or unavailable media (a private video was tried; a geo-blocked one was not)
+- [x] Merge separate audio and video
+- [x] Container and codec compatibility check
+- [x] Resume where the source allows
+- [x] Estimated size
+- [x] Video history
 
 ### Files [7]
 - [ ] Detect archive type by content
@@ -299,7 +303,7 @@ The number in brackets is the milestone that delivers it.
 - [ ] HLS/DASH, torrents, hostile file names
 - [x] API rejects wrong token or `Host`
 - [x] `cargo test`, `cargo clippy`, UI tests
-- [ ] Extension end to end in Chrome and Firefox
+- [x] Extension end to end in Chrome and Firefox
 - [ ] GitHub Actions: build, test, release
 - [x] Multiple downloads with different connection counts, several from one host
 - [ ] Expired cookies, HTTP 429 and 416

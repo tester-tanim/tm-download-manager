@@ -10,6 +10,8 @@ pub enum View {
     Complete,
     /// The list of links "Download all" found on a page.
     Batch,
+    /// Quality, format and options for a video page or playlist.
+    Video,
 }
 
 impl View {
@@ -19,6 +21,7 @@ impl View {
             View::Details => "details",
             View::Complete => "complete",
             View::Batch => "batch",
+            View::Video => "video",
         }
     }
 
@@ -28,6 +31,7 @@ impl View {
             View::Details => "Download details",
             View::Complete => "Download complete",
             View::Batch => "Download all",
+            View::Video => "Download video",
         }
     }
 
@@ -37,6 +41,7 @@ impl View {
             View::Details => (640.0, 560.0),
             View::Complete => (460.0, 210.0),
             View::Batch => (720.0, 560.0),
+            View::Video => (680.0, 660.0),
         }
     }
 }

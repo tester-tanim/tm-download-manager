@@ -132,12 +132,11 @@ fn handle(app: &AppHandle, core: &Core, event: &CoreEvent) {
         }
         CoreEvent::ShowMain => windows::show_main(app),
         CoreEvent::ExitRequested => quit(app.clone()),
-        CoreEvent::VideoRequested(_) => {
-            notify(
-                app,
-                "Not available yet",
-                "This version can't download videos from pages.",
-            );
+        CoreEvent::VideoRequested(video) => {
+            if let Err(e) = windows::open(app, windows::View::Video, &video.id) {
+                tracing::warn!("video window: {e}");
+                core.cancel_video(&video.id);
+            }
         }
         CoreEvent::OpenTorrent { .. } => {
             notify(
@@ -223,6 +222,16 @@ fn main() {
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
             commands::bootstrap,
+            commands::open_video_url,
+            commands::get_video,
+            commands::probe_video,
+            commands::confirm_video,
+            commands::cancel_video,
+            commands::video_file_name,
+            commands::video_file_exists,
+            commands::tool_status,
+            commands::ensure_tools,
+            commands::update_ytdlp,
             commands::update_settings,
             commands::add_url,
             commands::get_capture,
@@ -296,6 +305,8 @@ fn main() {
                 app.state::<Core>().cancel_capture(id);
             } else if let Some(id) = windows::id_of(windows::View::Batch, window.label()) {
                 app.state::<Core>().cancel_batch(id);
+            } else if let Some(id) = windows::id_of(windows::View::Video, window.label()) {
+                app.state::<Core>().cancel_video(id);
             }
         })
         .build(tauri::generate_context!())

@@ -524,3 +524,40 @@ dialog::backdrop {
   width: 1px;
   white-space: nowrap;
 }
+
+/* The Download video window: the qualities or playlist entries scroll in their own box. */
+.choices {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  max-height: 190px;
+  overflow: auto;
+  flex: none;
+  padding: 4px 0;
+}
+.choice {
+  padding: 4px 10px;
+  cursor: pointer;
+}
+.choice:hover {
+  background: var(--hover);
+}
+.suffix {
+  white-space: nowrap;
+}
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.more > summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+.more > .form-group {
+  padding-top: 8px;
+}
+

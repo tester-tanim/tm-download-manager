@@ -750,13 +750,23 @@ async fn run_inner(
             message: "the stream has no segments".into(),
         }));
     }
+    // A name asked for in the stream's own format (clip.ts for a TS stream) keeps that format.
+    let as_is = match (&req.destination.file_name, plan.tracks.as_slice()) {
+        (Some(name), [track]) => {
+            !track.ext.eq_ignore_ascii_case("mp4")
+                && name
+                    .rsplit_once('.')
+                    .is_some_and(|(_, e)| e.eq_ignore_ascii_case(track.ext))
+        }
+        _ => false,
+    };
+    let remux_wanted = req.remux && !as_is;
     let mut ffmpeg = remux::ffmpeg_path(cfg.ffmpeg_path.as_deref());
-    let mut can_remux = req.remux && remux::available(&ffmpeg).await;
-    // The picture and the sound are two streams: without ffmpeg the video would be silent, with
-    // the sound in a file of its own (#447).
-    if req.remux
+    let mut can_remux = remux_wanted && remux::available(&ffmpeg).await;
+    // ffmpeg makes the MP4 and puts separate picture and sound together (without it the video
+    // would be silent, with the sound in a file of its own, #447).
+    if remux_wanted
         && !can_remux
-        && plan.tracks.len() > 1
         && let Some(find) = find_ffmpeg
     {
         let found = tokio::select! {
@@ -798,12 +808,24 @@ async fn run_inner(
             (r.final_path, m.work_dir, done)
         }
         None => {
-            let ext = match (can_remux, kind) {
-                (true, _) | (false, MediaKind::Dash) => "mp4",
-                _ => "ts",
+            let ext = if can_remux {
+                "mp4"
+            } else {
+                plan.tracks.first().map_or("ts", |t| t.ext)
             };
             let name = match &req.destination.file_name {
-                Some(n) if !n.trim().is_empty() => filename::sanitize(n),
+                Some(n) if !n.trim().is_empty() => {
+                    let n = filename::sanitize(n);
+                    // Without ffmpeg the video is saved as it came: don't call TS an MP4.
+                    match n.rsplit_once('.') {
+                        Some((stem, e))
+                            if !can_remux && ext != "mp4" && e.eq_ignore_ascii_case("mp4") =>
+                        {
+                            format!("{stem}.{ext}")
+                        }
+                        _ => n,
+                    }
+                }
                 _ => filename::sanitize(&format!("{}.{ext}", plan.name)),
             };
             std::fs::create_dir_all(&req.destination.dir)
@@ -929,17 +951,35 @@ async fn run_inner(
     let mut extra_files = Vec::new();
     let output = if can_remux {
         let tmp = part_path_for(&final_path, ".remux.mp4");
-        tokio::select! {
-            r = remux::mux(&ffmpeg, &tracks, &tmp) => r.map_err(|e| Box::new((e, state.clone())))?,
+        let muxed = tokio::select! {
+            r = remux::mux(&ffmpeg, &tracks, &tmp) => r,
             _ = job.stop.cancelled() => return Err(Box::new((stopped(job), state))),
+        };
+        match muxed {
+            Ok(()) => place(&tmp, &final_path, req.destination.conflict)
+                .map_err(|e| Box::new((e, state.clone())))?,
+            // A stream ffmpeg can't repackage is still worth keeping: saved as it came.
+            Err(e) if tracks.len() == 1 => {
+                let _ = std::fs::remove_file(&tmp);
+                warning = Some(format!(
+                    "ffmpeg could not make an MP4 ({}); the stream was saved as downloaded",
+                    e.user_message()
+                ));
+                let own = final_path.with_extension(plan.tracks[0].ext);
+                let conflict = if own == final_path {
+                    req.destination.conflict
+                } else {
+                    ConflictPolicy::Rename
+                };
+                place(&tracks[0], &own, conflict).map_err(|e| Box::new((e, state.clone())))?
+            }
+            Err(e) => return Err(Box::new((e, state.clone()))),
         }
-        place(&tmp, &final_path, req.destination.conflict)
-            .map_err(|e| Box::new((e, state.clone())))?
     } else {
-        warning = Some(if req.remux {
+        warning = Some(if remux_wanted {
             "ffmpeg was not found; the stream was saved without remuxing".to_string()
         } else {
-            "remuxing disabled; the stream was saved as downloaded".to_string()
+            "the stream was saved as downloaded".to_string()
         });
         let main = place(&tracks[0], &final_path, req.destination.conflict)
             .map_err(|e| Box::new((e, state.clone())))?;

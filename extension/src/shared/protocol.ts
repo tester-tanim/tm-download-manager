@@ -35,6 +35,10 @@ export interface CaptureSettings {
   showVideoButton: boolean;
   /** `full`: the "Download" pill; `compact`: a small round TM Download Manager button (#215). */
   videoButtonStyle: VideoButtonStyle;
+  /** No button on videos shorter than this many seconds (0 = on every video). */
+  videoMinDuration: number;
+  /** Sites where the video button is not shown; files are still captured there. */
+  videoHiddenSites: string[];
   /** Take over downloads from private windows too (off unless the user turns it on). */
   capturePrivate: boolean;
   /** Take over URL-encoded form downloads; the app has to send the form a second time. */

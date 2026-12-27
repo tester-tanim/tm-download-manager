@@ -29,6 +29,7 @@ function fill(s: CaptureSettings, st?: StoredState): void {
   $<HTMLInputElement>('minSize').value = String(Math.round(s.minSize / 1024));
   $<HTMLTextAreaElement>('excludedSites').value = s.excludedSites.join('\n');
   $<HTMLTextAreaElement>('videoSites').value = s.videoSites.join('\n');
+  $<HTMLTextAreaElement>('videoHiddenSites').value = s.videoHiddenSites.join('\n');
   if (st) {
     $('source-line').textContent =
       st.settingsSource === 'app'
@@ -50,6 +51,7 @@ function read(): Partial<CaptureSettings> {
     minSize: Math.max(0, Number($<HTMLInputElement>('minSize').value) || 0) * 1024,
     excludedSites: lines('excludedSites'),
     videoSites: lines('videoSites'),
+    videoHiddenSites: lines('videoHiddenSites'),
   };
 }
 

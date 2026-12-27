@@ -1,12 +1,22 @@
 import { useEffect, useState } from "react";
-import { t } from "../i18n/index.ts";
-import { api, pickFolder, pickJsonToOpen, pickJsonToSave } from "../lib/api.ts";
+import { t, type Key } from "../i18n/index.ts";
+import { api, onCoreEvent, pickFolder, pickJsonToOpen, pickJsonToSave } from "../lib/api.ts";
 import { formatBytes, formatDate } from "../lib/format.ts";
 import { run, useStore } from "../lib/store.ts";
-import type { BackupInfo, Conflict, Integration, ProxyMode, Settings, Theme } from "../lib/types.ts";
+import type {
+  BackupInfo,
+  Conflict,
+  Integration,
+  ProxyMode,
+  Settings,
+  Theme,
+  ToolProgress,
+  ToolStatus,
+  VideoSettings,
+} from "../lib/types.ts";
 import { Check, Dialog, Field } from "./common.tsx";
 
-type Page = "general" | "downloads" | "network" | "browsers" | "data";
+type Page = "general" | "downloads" | "network" | "browsers" | "video" | "data";
 
 /** Text and number boxes save when they lose focus, so half-typed values are never applied. */
 function Text({
@@ -265,6 +275,25 @@ function Browsers({ s }: { s: Settings }) {
         </select>
       </Field>
       <Check label={t("browsers.hold")} checked={c.holdToCapture} onChange={(v) => save("capture", { holdToCapture: v })} />
+      <Check label={t("browsers.videoButton")} checked={c.videoButton} onChange={(v) => save("capture", { videoButton: v })} />
+      {c.videoButton && (
+        <div className="inline">
+          <Field label={t("browsers.videoStyle")}>
+            <select value={c.videoButtonStyle} onChange={(e) => save("capture", { videoButtonStyle: e.target.value as "full" | "compact" })}>
+              <option value="full">{t("browsers.videoFull")}</option>
+              <option value="compact">{t("browsers.videoCompact")}</option>
+            </select>
+          </Field>
+          <Text label={t("browsers.videoMin")} type="number" min={0} value={c.videoMinDurationSecs}
+            onSave={(v) => save("capture", { videoMinDurationSecs: num(v) })} />
+        </div>
+      )}
+      {c.videoButton && (
+        <Field label={t("browsers.hiddenSites")}>
+          <textarea rows={2} defaultValue={c.videoHiddenSites.join("\n")}
+            onBlur={(e) => save("capture", { videoHiddenSites: words(e.target.value) })} />
+        </Field>
+      )}
       <Check label={t("browsers.private")} checked={c.privateWindows} onChange={(v) => save("capture", { privateWindows: v })} />
       <Check label={t("browsers.forms")} checked={c.formDownloads} onChange={(v) => save("capture", { formDownloads: v })} />
     </>
@@ -327,6 +356,143 @@ function Data({ s }: { s: Settings }) {
   );
 }
 
+const HEIGHTS = [0, 2160, 1440, 1080, 720, 480, 360];
+const COOKIE_BROWSERS = ["firefox", "chrome", "edge", "brave", "chromium", "opera", "vivaldi"];
+
+function Video({ s }: { s: Settings }) {
+  const v = s.video;
+  const [tools, setTools] = useState<ToolStatus | null>(null);
+  const [progress, setProgress] = useState<ToolProgress | null>(null);
+  const [working, setWorking] = useState(false);
+  const [checked, setChecked] = useState("");
+  const refresh = () => void api.toolStatus().then(setTools);
+  useEffect(() => {
+    refresh();
+    const listening = onCoreEvent((e) => e.type === "toolsProgress" && setProgress(e.payload));
+    return () => void listening.then((stop) => stop());
+  }, []);
+  const work = async (command: Promise<unknown>, done: string) => {
+    setWorking(true);
+    setChecked("");
+    if (await run(command)) setChecked(done);
+    setProgress(null);
+    setWorking(false);
+    refresh();
+  };
+  const set = (patch: Partial<VideoSettings>) => save("video", patch);
+  const check = (label: string, key: keyof VideoSettings) => (
+    <Check label={label} checked={Boolean(v[key])} onChange={(on) => set({ [key]: on })} />
+  );
+  const percent = progress?.total ? Math.round((progress.downloaded / progress.total) * 100) : null;
+  return (
+    <>
+      <strong>{t("video.tools")}</strong>
+      {tools && (
+        <table className="grid-table">
+          <tbody>
+            {([["yt-dlp", tools.ytDlp], ["ffmpeg", tools.ffmpeg], ["ffprobe", tools.ffprobe], ["Deno", tools.deno]] as const).map(
+              ([name, tool]) => (
+                <tr key={name}>
+                  <td>{name}</td>
+                  <td title={tool.path ?? undefined}>{tool.path ? (tool.version ?? "") : t("video.toolMissing")}</td>
+                  <td className="note">{tool.path ? t(`video.from_${tool.source}` as Key) : ""}</td>
+                </tr>
+              ),
+            )}
+          </tbody>
+        </table>
+      )}
+      <div className="inline">
+        <button type="button" className="button" disabled={working} onClick={() => void work(api.ensureTools(), t("video.toolsReady"))}>
+          {t("video.getTools")}
+        </button>
+        <button type="button" className="button" disabled={working} onClick={() => void work(api.updateYtdlp(), t("video.updateDone"))}>
+          {t("video.update")}
+        </button>
+        <span className="note" role="status">
+          {working && progress
+            ? t("video.gettingTools", {
+                tool: progress.tool,
+                progress: percent === null ? formatBytes(progress.downloaded) : `${percent}%`,
+              })
+            : working
+              ? t("video.working")
+              : checked}
+        </span>
+      </div>
+      {check(t("video.autoUpdate"), "autoUpdate")}
+
+      <Field label={t("video.preferred")}>
+        <select value={v.preferredHeight} onChange={(e) => set({ preferredHeight: Number(e.target.value) })}>
+          {HEIGHTS.map((h) => (
+            <option key={h} value={h}>
+              {h ? `${h}p` : t("video.best")}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <div className="inline">
+        <Field label={t("video.container")}>
+          <select value={v.container} onChange={(e) => set({ container: e.target.value as VideoSettings["container"] })}>
+            <option value="mp4">MP4</option>
+            <option value="mkv">MKV</option>
+            <option value="webm">WebM</option>
+          </select>
+        </Field>
+        <Field label={t("video.codec")}>
+          <select value={v.preferredCodec} onChange={(e) => set({ preferredCodec: e.target.value })}>
+            <option value="">{t("video.codecAuto")}</option>
+            <option value="h264">H.264</option>
+            <option value="vp9">VP9</option>
+            <option value="av1">AV1</option>
+          </select>
+        </Field>
+        <Field label={t("video.audioFormat")}>
+          <select value={v.audioFormat} onChange={(e) => set({ audioFormat: e.target.value })}>
+            <option value="mp3">MP3</option>
+            <option value="m4a">M4A</option>
+            <option value="opus">Opus</option>
+            <option value="flac">FLAC</option>
+          </select>
+        </Field>
+      </div>
+      <Text label={t("video.subtitleLangs")} value={v.subtitleLangs} onSave={(x) => set({ subtitleLangs: x })} />
+      {check(t("video.embedSubtitles"), "embedSubtitles")}
+      {check(t("video.writeSubtitles"), "writeSubtitles")}
+      {check(t("video.autoSubtitles"), "autoSubtitles")}
+      {check(t("video.thumbnail"), "embedThumbnail")}
+      {check(t("video.metadata"), "embedMetadata")}
+      {check(t("video.chapters"), "embedChapters")}
+      <Field label={t("video.sponsorblock")}>
+        <select value={v.sponsorblock} onChange={(e) => set({ sponsorblock: e.target.value as VideoSettings["sponsorblock"] })}>
+          <option value="off">{t("video.sponsorOff")}</option>
+          <option value="mark">{t("video.sponsorMark")}</option>
+          <option value="remove">{t("video.sponsorRemove")}</option>
+        </select>
+      </Field>
+      <Text label={t("video.template")} value={v.fileTemplate} onSave={(x) => set({ fileTemplate: x })} />
+      {check(t("video.numberPlaylist"), "numberPlaylistVideos")}
+      {check(t("video.playlistFolder"), "playlistFolder")}
+      <Field label={t("video.cookies")}>
+        <select value={v.cookiesFromBrowser} onChange={(e) => set({ cookiesFromBrowser: e.target.value })}>
+          <option value="">{t("video.cookiesNone")}</option>
+          {COOKIE_BROWSERS.map((b) => (
+            <option key={b} value={b}>
+              {b[0]!.toUpperCase() + b.slice(1)}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <span className="note">{t("video.cookiesHint")}</span>
+      {check(t("video.remux"), "remuxToMp4")}
+      {v.remuxToMp4 && check(t("video.remuxRemove"), "removeAfterRemux")}
+      {check(t("video.accelerate"), "accelerate")}
+      <Text label={t("video.ytdlpPath")} value={v.ytdlpPath} onSave={(x) => set({ ytdlpPath: x.trim() })} />
+      <Text label={t("video.ffmpegPath")} value={v.ffmpegPath} onSave={(x) => set({ ffmpegPath: x.trim() })} />
+    </>
+  );
+}
+
 export function SettingsDialog({ onClose }: { onClose: () => void }) {
   const settings = useStore((s) => s.settings);
   const [page, setPage] = useState<Page>("general");
@@ -336,7 +502,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
       <div className="form">
         <h1>{t("settings.title")}</h1>
         <div className="tabs" role="tablist">
-          {(["general", "downloads", "network", "browsers", "data"] as const).map((p) => (
+          {(["general", "downloads", "network", "browsers", "video", "data"] as const).map((p) => (
             <button key={p} role="tab" aria-selected={page === p} onClick={() => setPage(p)}>
               {t(`settings.${p}` as const)}
             </button>
@@ -347,6 +513,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
           {page === "downloads" && <Downloads s={settings} />}
           {page === "network" && <Network s={settings} />}
           {page === "browsers" && <Browsers s={settings} />}
+          {page === "video" && <Video s={settings} />}
           {page === "data" && <Data s={settings} />}
         </div>
         <div className="actions">

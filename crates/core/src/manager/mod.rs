@@ -1591,7 +1591,14 @@ impl Core {
             } => {
                 let item = self.with_item(&id, |i| {
                     i.status = Status::Failed;
-                    i.error = Some(error.clone());
+                    i.error = Some(
+                        if matches!(i.kind, ItemKind::Video | ItemKind::Hls | ItemKind::Dash) {
+                            tracing::info!("video {}: {error}", i.id);
+                            capture::readable_download_error(&error)
+                        } else {
+                            error.clone()
+                        },
+                    );
                     if resume.is_some() {
                         i.resume = resume;
                     }
