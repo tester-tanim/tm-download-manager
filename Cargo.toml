@@ -1,6 +1,11 @@
 [workspace]
 resolver = "3"
 members = ["crates/engine", "crates/core", "crates/native-host", "crates/testserver", "app/src-tauri"]
+exclude = ["vendor/unrar"]
+
+# unrar 0.5.8 reads past the volume name UnRAR passes it when an archive is in parts.
+[patch.crates-io]
+unrar = { path = "vendor/unrar" }
 
 [workspace.package]
 version = "0.1.0"

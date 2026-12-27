@@ -1,0 +1,30 @@
+# The `unrar` crate 0.5.8 from crates.io (https://github.com/muja/unrar.rs, MIT OR Apache-2.0),
+# vendored for one fix in src/open_archive.rs: the callback copied 2048 characters from the
+# volume name UnRAR passes, whose buffer can be only as long as the name. Examples, tests and
+# their data are left out. Drop this folder once a release has the fix.
+[package]
+edition = "2021"
+name = "unrar"
+version = "0.5.8"
+authors = ["Danyel Bayraktar <rust@danyel.io>", "vjoki <vjoki@zv.fi>"]
+build = false
+autolib = false
+autobins = false
+autoexamples = false
+autotests = false
+autobenches = false
+description = "list and extract RAR archives"
+readme = "README.md"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/muja/unrar.rs"
+publish = false
+
+[lib]
+name = "unrar"
+path = "src/lib.rs"
+
+[dependencies]
+bitflags = "2"
+regex = "1"
+unrar_sys = "0.5"
+widestring = "1"

@@ -33,6 +33,11 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## unrar
+
+`vendor/unrar` is the `unrar` crate 0.5.8 (https://github.com/muja/unrar.rs, MIT OR Apache-2.0,
+texts in that folder) with one fix for a read past the end of a buffer.
+
 ## Libraries
 
 Rust and npm dependencies keep their own licences (see `Cargo.lock` and the `package-lock.json`
