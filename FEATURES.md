@@ -294,7 +294,7 @@ Skipped at your request (2026-12-27).
 - [ ] Symlink, reparse point and decompression bomb protection
 - [ ] Secure temporary files
 - [ ] Custom commands only as configured; no shell built from names or URLs
-- [ ] `cargo audit` and `npm audit` in CI
+- [x] `cargo audit` and `npm audit` in CI
 
 ## Testing
 - [x] Local test server (throttle, drops, no ranges, redirects, login, connection limits)

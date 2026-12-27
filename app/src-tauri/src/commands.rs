@@ -377,3 +377,32 @@ pub async fn ensure_tools(core: State<'_, Core>) -> Cmd<serde_json::Value> {
 pub async fn update_ytdlp(core: State<'_, Core>) -> Cmd<serde_json::Value> {
     core.update_ytdlp().await.map_err(err)
 }
+
+#[tauri::command]
+pub async fn update_status(app: AppHandle) -> Cmd<crate::update::UpdateStatus> {
+    Ok(crate::update::status(&app))
+}
+
+/// The result comes as "update" events, like the two below.
+#[tauri::command]
+pub async fn check_for_updates(app: AppHandle) -> Cmd {
+    crate::update::check(&app, false).await;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn download_update(app: AppHandle) -> Cmd {
+    crate::update::download(&app).await
+}
+
+#[tauri::command]
+pub async fn install_update(app: AppHandle) -> Cmd {
+    crate::update::install(&app).await
+}
+
+#[tauri::command]
+pub async fn open_releases(app: AppHandle) -> Cmd {
+    app.opener()
+        .open_url(crate::update::RELEASES, None::<&str>)
+        .map_err(err)
+}

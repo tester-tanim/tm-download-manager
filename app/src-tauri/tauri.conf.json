@@ -30,6 +30,14 @@
       "csp": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self' ipc: http://ipc.localhost"
     }
   },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEIwRDFFMDczM0E5Mzc1MUIKUldRYmRaTTZjK0RSc01uY2tqeXp0QVM3NUV2TjlvSkNyTVJOdi9YV2VhUExFeGRKaVVmamNtS3cK",
+      "endpoints": ["https://github.com/tester-tanim/tm-download-manager/releases/latest/download/latest.json"],
+      "requireSignedVersion": true,
+      "windows": { "installMode": "passive" }
+    }
+  },
   "bundle": {
     "active": true,
     "targets": [
@@ -47,7 +55,8 @@
     ],
     "windows": {
       "nsis": {
-        "installMode": "currentUser"
+        "installMode": "currentUser",
+        "installerHooks": "windows/hooks.nsh"
       }
     }
   }

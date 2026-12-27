@@ -2,7 +2,7 @@ import { listen } from "@tauri-apps/api/event";
 import { create } from "zustand";
 import { api, onCoreEvent } from "./api.ts";
 import { NO_FILTERS, type Filters, type Section, type Sort } from "./list.ts";
-import type { Category, CoreEvent, Item, Progress, Queue, Settings } from "./types.ts";
+import type { Category, CoreEvent, Item, Progress, Queue, Settings, UpdateStatus } from "./types.ts";
 
 interface State {
   ready: boolean;
@@ -13,6 +13,7 @@ interface State {
   categories: Category[];
   queues: Queue[];
   settings: Settings | null;
+  update: UpdateStatus;
   section: Section;
   search: string;
   filters: Filters;
@@ -31,6 +32,7 @@ export const useStore = create<State>(() => ({
   categories: [],
   queues: [],
   settings: null,
+  update: { state: "idle" },
   section: { kind: "all" },
   search: "",
   filters: NO_FILTERS,
@@ -125,9 +127,11 @@ export async function connect(): Promise<void> {
   await onCoreEvent((e) => (loaded ? apply(e) : early.push(e)));
   // The shell fell behind and dropped events: read everything again.
   await listen("resync", () => void run(load()));
+  await listen<UpdateStatus>("update", (e) => set({ update: e.payload }));
   await load();
   loaded = true;
   early.forEach(apply);
+  set({ update: await api.updateStatus() });
 }
 
 async function load(): Promise<void> {

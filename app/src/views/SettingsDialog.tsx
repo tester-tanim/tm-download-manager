@@ -15,6 +15,7 @@ import type {
   VideoSettings,
 } from "../lib/types.ts";
 import { Check, Dialog, Field } from "./common.tsx";
+import { UpdatePanel } from "./Update.tsx";
 
 type Page = "general" | "downloads" | "network" | "browsers" | "video" | "data";
 
@@ -60,6 +61,7 @@ const num = (v: string, min = 0) => Math.max(min, Math.round(Number(v) || 0));
 
 function General({ s }: { s: Settings }) {
   const g = s.general;
+  const version = useStore((st) => st.version);
   const check = (label: string, key: keyof Settings["general"]) => (
     <Check label={label} checked={Boolean(g[key])} onChange={(v) => save("general", { [key]: v })} />
   );
@@ -80,6 +82,11 @@ function General({ s }: { s: Settings }) {
       {check(t("settings.notifications"), "notifications")}
       {check(t("settings.confirmDelete"), "confirmDelete")}
       {check(t("settings.useTrash"), "useTrash")}
+      <div className="form-group">
+        {check(t("settings.checkUpdates"), "checkUpdates")}
+        <span className="note">{t("update.version", { version })}</span>
+        <UpdatePanel />
+      </div>
     </>
   );
 }

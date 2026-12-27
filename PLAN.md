@@ -36,14 +36,37 @@ Milestones 0 to 3 are the usable download manager. Later ones start only after t
 
 ## Next step
 
-In-app updates (J), asked for ahead of milestone 11, then milestone 5 (organising). Torrents are
-skipped, so milestone 6 is FTP only. The items under "Not verified yet (app)" still need checking
-before a release.
+Milestone 5 (organising). In-app updates (J) are built, but installing one and a first release on
+GitHub are still to do (see "Not verified yet (updates)"). Torrents are skipped, so milestone 6 is
+FTP only. The items under "Not verified yet (app)" still need checking before a release.
 
 To run the app without the dev server: `npm run tauri build -- --debug --no-bundle` in `app/`,
 then start `tmdm.exe` from the Cargo target folder. A later `cargo build` turns that file back
-into the version that needs `npm run dev`. `tauri-plugin-dialog` is held at 2.7 on both sides:
-2.9 needs Rust 1.94 and the workspace says 1.88.
+into the version that needs `npm run dev`. `rust-toolchain.toml` pins the Rust that both this PC
+and CI use. `tauri-plugin-dialog` is held at 2.7 on both sides: 2.9 needs Rust 1.94 and the
+workspace says 1.89.
+
+## Releasing
+
+1. Add a `## x.y.z` section to `CHANGELOG.md` (`### What's new`, `### Fixed`) and commit it.
+2. `pwsh scripts/release.ps1 x.y.z` sets the version everywhere, commits and tags. Push with the
+   command it prints.
+3. The Release workflow builds and signs the `.exe` and `.msi` installers and puts them, with the
+   update feed and those notes, in a draft release.
+4. Publish the draft. Installed copies are then offered that version.
+
+To try the update check locally: `scripts/sidecar.ps1`, then build with
+`--config src-tauri/tauri.release.conf.json` and `TAURI_SIGNING_PRIVATE_KEY` set, and point a debug
+build at a test feed with `TMDM_UPDATE_ENDPOINT`.
+
+## Not verified yet (updates)
+
+- Installing an update: the installer running, the restart, and downloads continuing afterwards.
+- A release built by GitHub Actions and offered to an installed copy.
+- Installing the MSI at all (it needs an administrator): it builds and holds the right actions,
+  but neither an install, an update nor an uninstall of it was run.
+- A portable copy (none is built yet) being sent to the releases page.
+- No beta or development channel and no rollback yet (milestone 11).
 
 ## Not verified yet (video)
 
@@ -92,6 +115,11 @@ Limits:
 
 ## Needed from the user (none blocks milestones 0 to 4)
 
-- Releases and auto-update (milestone 11) use https://github.com/tester-tanim/tm-download-manager
-  (public). Push after each milestone. `gh` is not installed.
+- Releases and auto-update use https://github.com/tester-tanim/tm-download-manager (public). Push
+  after each milestone. `gh` is not installed.
+- Before the first release, one repository secret (the repository's Settings tab > Secrets and
+  variables > Actions): `TAURI_SIGNING_PRIVATE_KEY`, the contents of the signing key file in your
+  `.tauri` folder. The key has no password, so `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` is not needed
+  (GitHub won't store an empty one). Keep a copy of the key: without it installed copies can never
+  be updated.
 - A phone with LocalSend (milestone 9) and a clean Windows 11 VM (milestone 11).

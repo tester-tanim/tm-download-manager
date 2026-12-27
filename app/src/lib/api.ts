@@ -15,6 +15,7 @@ import type {
   ItemPatch,
   StartMode,
   ToolStatus,
+  UpdateStatus,
   VideoChoice,
   VideoDecision,
   VideoProbe,
@@ -75,6 +76,11 @@ export const api = {
   toolStatus: () => invoke<ToolStatus>("tool_status"),
   ensureTools: () => invoke<ToolStatus>("ensure_tools"),
   updateYtdlp: () => invoke<unknown>("update_ytdlp"),
+  updateStatus: () => invoke<UpdateStatus>("update_status"),
+  checkForUpdates: () => invoke<void>("check_for_updates"),
+  downloadUpdate: () => invoke<void>("download_update"),
+  installUpdate: () => invoke<void>("install_update"),
+  openReleases: () => invoke<void>("open_releases"),
 };
 
 export const onCoreEvent = (handler: (event: CoreEvent) => void) =>

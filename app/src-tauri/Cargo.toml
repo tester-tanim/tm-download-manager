@@ -21,8 +21,12 @@ tauri-plugin-autostart = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-notification = "2"
 tauri-plugin-opener = "2"
+# Without "zip": releases are the plain signed installers, and the zip library it brings has
+# security advisories.
+tauri-plugin-updater = { version = "2.12", default-features = false, features = ["rustls-tls", "system-proxy"] }
 tm-core = { path = "../../crates/core" }
 tm-native-host = { path = "../../crates/native-host", default-features = false }
+reqwest = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true }

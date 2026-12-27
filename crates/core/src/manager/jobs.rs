@@ -353,12 +353,25 @@ pub(crate) fn proxy_for_linked(s: &Settings, url: &Url, page: Option<&str>) -> P
     }
 }
 
-/// An HTTP or SOCKS5 proxy set in Settings › Proxy for a request to `url`, as one URL (#381:
-/// the updater). The system proxy, no proxy and bypassed hosts give `None`.
-pub(crate) fn explicit_proxy_url(s: &Settings, url: &Url) -> Option<String> {
+/// How the app's own requests made outside the download engine (its updates) reach a server.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ProxyRoute {
+    /// Through the Windows proxy settings.
+    System,
+    /// Straight to the server.
+    Direct,
+    /// Through the proxy in Settings › Proxy, as one URL with its user name and password.
+    Via(String),
+}
+
+/// [`ProxyRoute`] for a request to `url`, following Settings › Proxy.
+pub(crate) fn proxy_route(s: &Settings, url: &Url) -> ProxyRoute {
     match proxy_for(s, url) {
-        ProxyConfig::Http { .. } | ProxyConfig::Socks5 { .. } => proxy_url(s),
-        _ => None,
+        ProxyConfig::None => ProxyRoute::Direct,
+        ProxyConfig::System => ProxyRoute::System,
+        ProxyConfig::Http { .. } | ProxyConfig::Socks5 { .. } => {
+            ProxyRoute::Via(proxy_url(s).unwrap_or_default())
+        }
     }
 }
 
@@ -2611,30 +2624,30 @@ mod tests {
         assert_eq!(proxy_config(&s), ProxyConfig::None);
     }
 
-    /// #381: the updater gets the proxy set in Settings › Proxy, except for bypassed hosts.
+    /// #381: the updater goes the way Settings › Proxy says: the set proxy, the system's or none.
     #[test]
     fn updater_proxy_follows_settings() {
         let url = Url::parse("https://github.com/x/latest.json").unwrap();
         let mut s = Settings::default();
-        assert_eq!(explicit_proxy_url(&s, &url), None);
+        s.proxy.mode = ProxyMode::System;
+        assert_eq!(proxy_route(&s, &url), ProxyRoute::System);
+        s.proxy.mode = ProxyMode::None;
+        assert_eq!(proxy_route(&s, &url), ProxyRoute::Direct);
         s.proxy.mode = ProxyMode::Http;
         s.proxy.address = "proxy.example:3128".into();
         s.proxy.username = "user".into();
         s.proxy.password = "p w".into();
         assert_eq!(
-            explicit_proxy_url(&s, &url).as_deref(),
-            Some("http://user:p%20w@proxy.example:3128/")
+            proxy_route(&s, &url),
+            ProxyRoute::Via("http://user:p%20w@proxy.example:3128/".into())
         );
         s.proxy.mode = ProxyMode::Socks5;
         assert_eq!(
-            explicit_proxy_url(&s, &url).as_deref(),
-            Some("socks5h://user:p%20w@proxy.example:3128")
+            proxy_route(&s, &url),
+            ProxyRoute::Via("socks5h://user:p%20w@proxy.example:3128".into())
         );
         s.proxy.bypass = vec!["github.com".into()];
-        assert_eq!(explicit_proxy_url(&s, &url), None);
-        s.proxy.bypass.clear();
-        s.proxy.mode = ProxyMode::System;
-        assert_eq!(explicit_proxy_url(&s, &url), None);
+        assert_eq!(proxy_route(&s, &url), ProxyRoute::Direct);
     }
 
     /// #363: the torrent session uses a SOCKS5 proxy only when asked, as `socks5://`.

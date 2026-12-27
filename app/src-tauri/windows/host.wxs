@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Fragment>
+    <!-- What hooks.nsh does, for the MSI. The browser keeps the native messaging host running
+         while the extension is connected, and a running program can't be replaced; it keeps no
+         state and the extension starts it again. Uninstalling takes the browser registrations
+         with it: they would point at a file that is gone. Both run before the files change, as
+         the person installing (not elevated), so it is their registry that changes.
+         WixQuietExec64 runs them without a console window. -->
+    <CustomAction Id="UnregisterNativeHost" BinaryKey="WixCA" DllEntry="WixQuietExec64"
+                  Execute="immediate" Return="ignore" />
+    <SetProperty Action="SetUnregisterNativeHost" Id="WixQuietExec64CmdLine" Sequence="execute"
+                 Before="UnregisterNativeHost"
+                 Value="&quot;[INSTALLDIR]tmdm-native-host.exe&quot; unregister">REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE</SetProperty>
+    <CustomAction Id="StopNativeHost" BinaryKey="WixCA" DllEntry="WixQuietExec64"
+                  Execute="immediate" Return="ignore" />
+    <SetProperty Action="SetStopNativeHost" Id="WixQuietExec64CmdLine" Sequence="execute"
+                 Before="StopNativeHost"
+                 Value="&quot;[System64Folder]taskkill.exe&quot; /F /IM tmdm-native-host.exe">1</SetProperty>
+    <InstallExecuteSequence>
+      <Custom Action="UnregisterNativeHost" Before="SetStopNativeHost">REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>
+      <Custom Action="StopNativeHost" Before="InstallValidate">1</Custom>
+    </InstallExecuteSequence>
+
+    <!-- Referencing this group (tauri.release.conf.json) takes the whole fragment into the MSI. -->
+    <ComponentGroup Id="NativeHostActions" />
+  </Fragment>
+</Wix>

@@ -162,6 +162,7 @@ export interface Settings {
     notifications: boolean;
     confirmDelete: boolean;
     useTrash: boolean;
+    checkUpdates: boolean;
     backupKeep: number;
   };
   appearance: { theme: Theme };
@@ -216,6 +217,14 @@ export interface Bootstrap {
   dataDir: string;
   captures: Capture[];
 }
+
+export type UpdateStatus =
+  | { state: "idle" | "checking" | "upToDate" }
+  | { state: "available"; version: string; notes: string; canInstall: boolean }
+  | { state: "downloading"; version: string; received: number; total: number | null }
+  | { state: "ready"; version: string; notes: string }
+  | { state: "installing"; version: string }
+  | { state: "failed"; message: string };
 
 export interface Batch {
   id: string;

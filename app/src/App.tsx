@@ -12,6 +12,7 @@ import { AddUrl, CategoryDialog, DeleteDialog, Properties } from "./views/dialog
 import { DownloadTable } from "./views/DownloadTable.tsx";
 import { SettingsDialog } from "./views/SettingsDialog.tsx";
 import { Sidebar } from "./views/Sidebar.tsx";
+import { UpdateDialog } from "./views/Update.tsx";
 
 type Open =
   | { kind: "add"; url: string }
@@ -19,6 +20,7 @@ type Open =
   | { kind: "props"; item: Item }
   | { kind: "category"; category: Category | null }
   | { kind: "settings" }
+  | { kind: "update" }
   | null;
 
 const canStart = (i: Item) => !i.trashed && i.status !== "completed" && !isRunning(i.status);
@@ -40,6 +42,7 @@ export function App() {
   const selected = useStore((s) => s.selected);
   const anchor = useStore((s) => s.anchor);
   const settings = useStore((s) => s.settings);
+  const update = useStore((s) => s.update);
   const error = useStore((s) => s.error);
   const [dialog, setDialog] = useState<Open>(null);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
@@ -247,6 +250,11 @@ export function App() {
         {chosen.length > 1 && <span>{t("status.selected", { count: chosen.length })}</span>}
         <span>{t("status.active", { count: running.length })}</span>
         <span className="spacer">↓ {formatSpeed(totalSpeed)}</span>
+        {(update.state === "available" || update.state === "downloading" || update.state === "ready") && (
+          <button className="button primary update-badge" onClick={() => setDialog({ kind: "update" })}>
+            {t("update.badge", { version: update.version })}
+          </button>
+        )}
         {settings && (
           <label className="inline">
             {t("status.limit")}
@@ -281,6 +289,7 @@ export function App() {
       {dialog?.kind === "props" && <Properties item={dialog.item} onClose={() => setDialog(null)} />}
       {dialog?.kind === "category" && <CategoryDialog category={dialog.category} onClose={() => setDialog(null)} />}
       {dialog?.kind === "settings" && <SettingsDialog onClose={() => setDialog(null)} />}
+      {dialog?.kind === "update" && <UpdateDialog onClose={() => setDialog(null)} />}
       {error && (
         <div className="toast" role="alert">
           <span className="error">{error}</span>

@@ -193,6 +193,9 @@ input[type="radio"] {
   width: auto;
   padding: 1px 4px;
 }
+.statusbar .update-badge {
+  padding: 1px 10px;
+}
 
 /* ---- table ------------------------------------------------------------------------------- */
 .table {
@@ -469,6 +472,24 @@ dialog::backdrop {
 }
 .note {
   color: var(--muted);
+}
+.update {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.update .bar {
+  align-self: stretch;
+}
+.update .notes {
+  align-self: stretch;
+  max-height: 160px;
+  overflow: auto;
+  margin: 0;
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .warning {
   color: var(--warn);

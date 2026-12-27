@@ -6,6 +6,7 @@
 mod commands;
 mod integration;
 mod tray;
+mod update;
 mod windows;
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -28,13 +29,22 @@ const SHUTDOWN_WAIT: Duration = Duration::from_secs(4);
 
 static QUITTING: AtomicBool = AtomicBool::new(false);
 
-/// Saves every download and exits.
-pub fn quit(app: AppHandle) {
+/// Marks the app as ending and hides its windows; the caller then saves the downloads. `false`
+/// when it is ending already.
+pub fn begin_exit(app: &AppHandle) -> bool {
     if QUITTING.swap(true, Ordering::SeqCst) {
-        return;
+        return false;
     }
     for window in app.webview_windows().values() {
         let _ = window.hide();
+    }
+    true
+}
+
+/// Saves every download and exits.
+pub fn quit(app: AppHandle) {
+    if !begin_exit(&app) {
+        return;
     }
     tauri::async_runtime::spawn(async move {
         app.state::<Core>().inner().clone().shutdown().await;
@@ -220,6 +230,7 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             commands::bootstrap,
             commands::open_video_url,
@@ -268,10 +279,16 @@ fn main() {
             commands::close_window,
             commands::integration_status,
             commands::repair_integration,
+            commands::update_status,
+            commands::check_for_updates,
+            commands::download_update,
+            commands::install_update,
+            commands::open_releases,
         ])
         .setup(|app| {
             let core = tauri::async_runtime::block_on(Core::start(CoreOptions::default()))?;
             app.manage(core.clone());
+            app.manage(update::Updates::default());
             tray::create(app.handle())?;
             let settings = core.settings();
             apply_shell_settings(app.handle(), &settings);
@@ -286,6 +303,8 @@ fn main() {
             if settings.general.starts_with_main_window(background) {
                 windows::show_main(app.handle());
             }
+            update::report_after_restart(app.handle());
+            update::watch(app.handle().clone());
             Ok(())
         })
         .on_window_event(|window, event| {

@@ -25,7 +25,7 @@ pub use extract::{
     ArchiveNote, ArchiveState, ExtractOutcome, archive_note, is_extractable, open_choice,
     opens_when_finished,
 };
-pub use jobs::ItemDetails;
+pub use jobs::{ItemDetails, ProxyRoute};
 pub use peek::{PeekProblem, ZipFile};
 
 use crate::categories;
@@ -460,11 +460,12 @@ impl Core {
         self.0.state.lock().settings.clone()
     }
 
-    /// The proxy Settings › Proxy names for a request to `url` made outside the download
-    /// engine (the in-app updater, #381), as one URL with its user name and password inside.
-    /// `None` = no proxy of TM Download Manager's own: the system's, or none, or a host on the bypass list.
-    pub fn proxy_url_for(&self, url: &str) -> Option<String> {
-        jobs::explicit_proxy_url(&self.settings(), &url::Url::parse(url).ok()?)
+    /// How a request to `url` made outside the download engine (the in-app updater, #381)
+    /// goes, following Settings › Proxy.
+    pub fn proxy_route(&self, url: &str) -> ProxyRoute {
+        url::Url::parse(url).map_or(ProxyRoute::System, |url| {
+            jobs::proxy_route(&self.settings(), &url)
+        })
     }
 
     /// Number of running jobs.

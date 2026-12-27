@@ -1,0 +1,68 @@
+name: Release
+
+# Pushing a tag like v0.2.0 builds the .exe and .msi installers, signs them and the update
+# manifest, and puts them in a draft release with the version's notes from CHANGELOG.md.
+# Installed copies are offered the version once that draft is published.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  release:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install the Rust version in rust-toolchain.toml
+        run: rustup toolchain install --no-self-update
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Check that the tag matches the app's version
+        shell: pwsh
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          $version = (Get-Content app/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          if ($env:TAG -ne "v$version") { throw "tauri.conf.json says $version but the tag is $env:TAG" }
+          $cargo = (cargo metadata --format-version 1 --no-deps | ConvertFrom-Json).packages |
+            Where-Object name -eq 'tmdm-app'
+          if ($cargo.version -ne $version) { throw "Cargo.toml says $($cargo.version), not $version" }
+      - name: Take the release notes from CHANGELOG.md
+        id: notes
+        shell: pwsh
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          $notes = ./scripts/release-notes.ps1 -Version $env:TAG.Substring(1)
+          "body<<END_OF_NOTES", $notes, "END_OF_NOTES" | Add-Content $env:GITHUB_OUTPUT
+      - name: Build the native messaging host
+        shell: pwsh
+        run: ./scripts/sidecar.ps1
+      - name: Install UI dependencies
+        working-directory: app
+        run: npm ci
+      - name: Build, sign and upload
+        uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          projectPath: app
+          tagName: ${{ github.ref_name }}
+          releaseName: TM Download Manager ${{ github.ref_name }}
+          releaseBody: ${{ steps.notes.outputs.body }}
+          releaseDraft: true
+          updaterJsonPreferNsis: true
+          args: --config src-tauri/tauri.release.conf.json
