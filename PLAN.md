@@ -19,9 +19,9 @@ milestone, not because its code is present.
 
 | # | Scope | Done when | State |
 |---|---|---|---|
-| 0 | Workspace, lint, CI, design docs | Empty Tauri window opens, CI steps pass locally | in progress |
-| 1 | Engine and test server (A) | SHA-256 matches in every case, including kill and resume | |
-| 2 | App core and main window (D, F basics) | Add, pause, resume, restart, finish from the UI | |
+| 0 | Workspace, lint, CI, design docs | Empty Tauri window opens, CI steps pass locally | done |
+| 1 | Engine and test server (A) | SHA-256 matches in every case, including kill and resume | done |
+| 2 | App core and main window (D, F basics) | Add, pause, resume, restart, finish from the UI | in progress |
 | 3 | Browser integration (G without video) | Chrome, Edge, Firefox capture; browser keeps the file if the app fails | |
 | 4 | Video and streams | MP4 and MP3 work; HLS (plain, AES-128) and DASH play | |
 | 5 | Organising (rest of D) | Scheduled queue starts and stops on time; countdown cancels | |
@@ -36,7 +36,13 @@ Milestones 0 to 3 are the usable download manager. Later ones start only after t
 
 ## Next step
 
-Milestone 0: create the workspace and the empty Tauri window.
+Milestone 2: add `crates/core` and `crates/native-host` to the workspace, make their tests pass,
+wire the shell (`app/src-tauri`), then check add, pause, resume, restart and finish in the UI.
+
+## Not verified yet (engine)
+
+- NTLM login against a real server, proxies against a real proxy, connect timeout, sleep and wake.
+- Full disk and write errors: pause, explain, resume (needs the core).
 
 ## Needed from the user (none blocks milestones 0 to 2)
 

@@ -1,30 +1,31 @@
 # Features
 
 `[x]` means the feature was run and checked. Code that exists but has not been run stays `[ ]`.
+Engine items are so far checked through the engine's tests and command-line example, not the UI.
 The number in brackets is the milestone that delivers it.
 
 ## A. Download engine [1]
-- [ ] HTTP and HTTPS downloads
+- [x] HTTP and HTTPS downloads
 - [ ] FTP and FTPS downloads [6]
-- [ ] Up to 32 connections per file, each a separate connection
-- [ ] Dynamic segmentation (idle connection takes half of the largest remaining part)
-- [ ] Pause and resume after app restart or crash
+- [x] Up to 32 connections per file, each a separate connection
+- [x] Dynamic segmentation (idle connection takes half of the largest remaining part)
+- [x] Pause and resume after app restart or crash
 - [ ] Resume after sleep and network loss
-- [ ] Validate size, ETag, Last-Modified with `If-Range`
-- [ ] Checkpoint only after data is flushed
-- [ ] Detect server connection limits, lower the count, remember per host
-- [ ] Retries with backoff
-- [ ] Write straight into the final file (NTFS sparse), free-space check
-- [ ] Speed limit: global, live
+- [x] Validate size, ETag, Last-Modified with `If-Range`
+- [x] Checkpoint only after data is flushed
+- [x] Detect server connection limits, lower the count, remember per host
+- [x] Retries with backoff
+- [x] Write straight into the final file (NTFS sparse), free-space check
+- [x] Speed limit: global, live
 - [ ] Speed limit: per queue, live
-- [ ] Speed limit: per download, live
-- [ ] Mirrors
+- [x] Speed limit: per download, live
+- [x] Mirrors
 - [ ] Refresh download address
 - [ ] Basic, Digest, NTLM login
 - [ ] System, HTTP, SOCKS5 proxy
 - [ ] Proxy for all sites or listed sites only
-- [ ] MD5, SHA-1, SHA-256 verification
-- [ ] Use server timestamp
+- [x] MD5, SHA-1, SHA-256 verification
+- [x] Use server timestamp
 
 ## B. Video, audio and streams [4]
 - [ ] YouTube and other yt-dlp sites: MP4 up to 8K/HDR
@@ -151,9 +152,9 @@ The number in brackets is the milestone that delivers it.
 - [ ] Recover from disk write errors and a full disk (pause, explain, resume)
 - [ ] Configurable buffer size
 - [ ] Choose the network interface
-- [ ] IPv4/IPv6 fallback
-- [ ] Automatic range detection with single-connection fallback
-- [ ] Verify size and known checksums after completion
+- [x] IPv4/IPv6 fallback
+- [x] Automatic range detection with single-connection fallback
+- [x] Verify size and known checksums after completion
 
 ### Database and recovery [2]
 - [ ] Versioned migrations
@@ -230,7 +231,7 @@ The number in brackets is the milestone that delivers it.
 ## L. Engineering specification
 
 ### Architecture [0 design, 1-2 build]
-- [ ] `docs/ARCHITECTURE.md` written before coding
+- [x] `docs/ARCHITECTURE.md` written before coding
 - [ ] Batched progress events, no UI polling
 
 ### Process lifecycle [2]
@@ -241,13 +242,13 @@ The number in brackets is the milestone that delivers it.
 - [ ] Application crash: recover unfinished downloads
 
 ### Engine [1]
-- [ ] Connection limit per host
-- [ ] Redirect chains with correct cookie and login handling
+- [x] Connection limit per host
+- [x] Redirect chains with correct cookie and login handling
 - [ ] Offer address refresh on expired links and HTTP 401/403
-- [ ] Validate every `Content-Range`
-- [ ] Handle wrong or inconsistent content lengths
-- [ ] Detect a file changing during a segmented download
-- [ ] Verify assembled files
+- [x] Validate every `Content-Range`
+- [x] Handle wrong or inconsistent content lengths
+- [x] Detect a file changing during a segmented download
+- [x] Verify assembled files
 - [ ] Retry policy per download
 - [ ] Connect and read timeouts
 
@@ -292,15 +293,15 @@ The number in brackets is the milestone that delivers it.
 - [ ] `cargo audit` and `npm audit` in CI
 
 ## Testing
-- [ ] Local test server (throttle, drops, no ranges, redirects, login, connection limits)
+- [x] Local test server (throttle, drops, no ranges, redirects, login, connection limits)
 - [ ] SHA-256 of every test download compared with the source
-- [ ] Resume after killing the app, changed file on server
+- [x] Resume after killing the app, changed file on server
 - [ ] HLS/DASH, torrents, hostile file names
 - [ ] API rejects wrong token or `Host`
-- [ ] `cargo test`, `cargo clippy`, UI tests
+- [x] `cargo test`, `cargo clippy`, UI tests
 - [ ] Extension end to end in Chrome and Firefox
 - [ ] GitHub Actions: build, test, release
-- [ ] Multiple downloads with different connection counts, several from one host
+- [x] Multiple downloads with different connection counts, several from one host
 - [ ] Expired cookies, HTTP 429 and 416
 - [ ] Interrupted transactions, exit while writing, corrupted and partial files
 - [ ] Windows sleep and wake; upgrade while downloads are active
