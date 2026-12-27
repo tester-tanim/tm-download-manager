@@ -3,10 +3,10 @@ import { t } from "../i18n/index.ts";
 import { api, pickFolder, pickJsonToOpen, pickJsonToSave } from "../lib/api.ts";
 import { formatBytes, formatDate } from "../lib/format.ts";
 import { run, useStore } from "../lib/store.ts";
-import type { BackupInfo, Conflict, ProxyMode, Settings, Theme } from "../lib/types.ts";
+import type { BackupInfo, Conflict, Integration, ProxyMode, Settings, Theme } from "../lib/types.ts";
 import { Check, Dialog, Field } from "./common.tsx";
 
-type Page = "general" | "downloads" | "network" | "data";
+type Page = "general" | "downloads" | "network" | "browsers" | "data";
 
 /** Text and number boxes save when they lose focus, so half-typed values are never applied. */
 function Text({
@@ -174,6 +174,73 @@ function Network({ s }: { s: Settings }) {
   );
 }
 
+const words = (text: string) => text.split(/[\s,;]+/).filter(Boolean);
+
+function Browsers({ s }: { s: Settings }) {
+  const c = s.capture;
+  const [state, setState] = useState<Integration | null>(null);
+  const refresh = () => void api.integrationStatus().then(setState);
+  useEffect(refresh, []);
+  return (
+    <>
+      <Check label={t("browsers.capture")} checked={c.enabled} onChange={(v) => save("capture", { enabled: v })} />
+      {state && (
+        <>
+          <span className={state.connected ? "note" : "warning"}>
+            {state.connected ? t("browsers.connected") : t("browsers.notConnected")}
+          </span>
+          {state.extensionOutdated && <span className="warning">{t("browsers.outdated")}</span>}
+          {!state.hostFound && <span className="error">{t("browsers.noHost")}</span>}
+          <table className="grid-table">
+            <tbody>
+              {state.browsers.map((b) => (
+                <tr key={b.browser}>
+                  <td>{b.name}</td>
+                  <td>{b.registered ? t("browsers.ready") : t("browsers.notSet")}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div className="inline">
+            <button type="button" className="button" onClick={() => void run(api.repairIntegration()).then(refresh)}>
+              {t("browsers.repair")}
+            </button>
+            <button type="button" className="button" onClick={refresh}>
+              {t("browsers.check")}
+            </button>
+          </div>
+          {state.extensionFolder && (
+            <Field label={t("browsers.folder")}>
+              <input readOnly value={state.extensionFolder} onFocus={(e) => e.target.select()} />
+            </Field>
+          )}
+          <span className="note">{t("browsers.install")}</span>
+        </>
+      )}
+      <Field label={t("browsers.excluded")}>
+        <textarea rows={3} defaultValue={c.excludedSites.join("\n")}
+          onBlur={(e) => save("capture", { excludedSites: words(e.target.value) })} />
+      </Field>
+      <Field label={t("browsers.types")}>
+        <textarea rows={3} defaultValue={c.extensions.join(" ")}
+          onBlur={(e) => save("capture", { extensions: words(e.target.value) })} />
+      </Field>
+      <Text label={t("browsers.minSize")} type="number" min={0} value={c.minSizeKb}
+        onSave={(v) => save("capture", { minSizeKb: num(v) })} />
+      <Field label={t("browsers.key")}>
+        <select value={c.bypassKey} onChange={(e) => save("capture", { bypassKey: e.target.value })}>
+          {["alt", "shift", "ctrl", "meta", "none"].map((k) => (
+            <option key={k} value={k}>
+              {t(`browsers.key.${k}` as "browsers.key.alt")}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Check label={t("browsers.hold")} checked={c.holdToCapture} onChange={(v) => save("capture", { holdToCapture: v })} />
+    </>
+  );
+}
+
 function Data({ s }: { s: Settings }) {
   const dataDir = useStore((x) => x.dataDir);
   const [backups, setBackups] = useState<BackupInfo[]>([]);
@@ -238,7 +305,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
       <div className="form">
         <h1>{t("settings.title")}</h1>
         <div className="tabs" role="tablist">
-          {(["general", "downloads", "network", "data"] as const).map((p) => (
+          {(["general", "downloads", "network", "browsers", "data"] as const).map((p) => (
             <button key={p} role="tab" aria-selected={page === p} onClick={() => setPage(p)}>
               {t(`settings.${p}` as const)}
             </button>
@@ -248,6 +315,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
           {page === "general" && <General s={settings} />}
           {page === "downloads" && <Downloads s={settings} />}
           {page === "network" && <Network s={settings} />}
+          {page === "browsers" && <Browsers s={settings} />}
           {page === "data" && <Data s={settings} />}
         </div>
         <div className="actions">

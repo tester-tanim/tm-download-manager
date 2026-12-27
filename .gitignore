@@ -10,3 +10,4 @@ app/src-tauri/binaries/
 *.key
 *.p8
 *.pfx
+extension/e2e/artifacts/

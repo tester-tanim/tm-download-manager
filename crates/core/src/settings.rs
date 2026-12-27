@@ -704,7 +704,7 @@ impl Default for Capture {
             min_size_kb: 0,
             bypass_key: BypassKey::Alt,
             hold_to_capture: false,
-            video_button: true,
+            video_button: false,
             video_button_style: "full".into(),
             video_min_duration_secs: 0,
             browser_session: SessionSharing::All,

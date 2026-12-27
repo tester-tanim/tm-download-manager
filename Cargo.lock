@@ -6701,6 +6701,7 @@ dependencies = [
 name = "tmdm-app"
 version = "0.1.0"
 dependencies = [
+ "serde",
  "serde_json",
  "tauri",
  "tauri-build",
@@ -6710,6 +6711,7 @@ dependencies = [
  "tauri-plugin-opener",
  "tauri-plugin-single-instance",
  "tm-core",
+ "tm-native-host",
  "tokio",
  "tracing",
  "tracing-subscriber",

@@ -109,6 +109,14 @@ export type Conflict = "ask" | "rename" | "overwrite";
 
 /** The parts of the core settings the UI edits. Unknown fields are kept by the core. */
 export interface Settings {
+  capture: {
+    enabled: boolean;
+    extensions: string[];
+    excludedSites: string[];
+    minSizeKb: number;
+    bypassKey: string;
+    holdToCapture: boolean;
+  };
   general: {
     launchAtStartup: boolean;
     startMinimized: boolean;
@@ -151,6 +159,16 @@ export interface Settings {
     onlyListed: boolean;
     onlyFor: string[];
   };
+}
+
+export interface Integration {
+  hostFound: boolean;
+  hostPath: string;
+  browsers: { browser: string; name: string; registered: boolean }[];
+  extensionFolder: string | null;
+  connected: boolean;
+  extensionVersion: string | null;
+  extensionOutdated: boolean;
 }
 
 export interface Bootstrap {

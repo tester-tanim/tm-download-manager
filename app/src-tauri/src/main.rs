@@ -4,6 +4,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
+mod integration;
 mod tray;
 mod windows;
 
@@ -248,6 +249,8 @@ fn main() {
             commands::import_list,
             commands::open_details,
             commands::close_window,
+            commands::integration_status,
+            commands::repair_integration,
         ])
         .setup(|app| {
             let core = tauri::async_runtime::block_on(Core::start(CoreOptions::default()))?;
@@ -256,6 +259,12 @@ fn main() {
             let settings = core.settings();
             apply_shell_settings(app.handle(), &settings);
             follow(app.handle().clone(), core);
+            // Off the main thread: it reads and writes the registry.
+            tauri::async_runtime::spawn_blocking(|| {
+                if let Err(e) = integration::register() {
+                    tracing::warn!("browser registration: {e}");
+                }
+            });
             let background = std::env::args().any(|a| a == BACKGROUND);
             if settings.general.starts_with_main_window(background) {
                 windows::show_main(app.handle());

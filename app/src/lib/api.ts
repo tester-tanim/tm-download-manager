@@ -9,6 +9,7 @@ import type {
   CaptureDecision,
   Category,
   CoreEvent,
+  Integration,
   ItemDetails,
   ItemPatch,
 } from "./types.ts";
@@ -50,6 +51,8 @@ export const api = {
   importList: (path: string) => invoke<number>("import_list", { path }),
   openDetails: (id: string) => invoke<void>("open_details", { id }),
   closeWindow: () => invoke<void>("close_window"),
+  integrationStatus: () => invoke<Integration>("integration_status"),
+  repairIntegration: () => invoke<void>("repair_integration"),
 };
 
 export const onCoreEvent = (handler: (event: CoreEvent) => void) =>

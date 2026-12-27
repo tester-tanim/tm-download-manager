@@ -13,7 +13,12 @@ Invoke-Step 'UI dependencies' { npm ci --prefix app --no-fund }
 Invoke-Step 'UI typecheck' { npm run typecheck --prefix app }
 Invoke-Step 'UI tests' { npm test --prefix app }
 Invoke-Step 'UI build' { npm run build --prefix app }
+Invoke-Step 'Extension dependencies' { npm ci --prefix extension --no-fund }
+Invoke-Step 'Extension typecheck' { npm run typecheck --prefix extension }
+Invoke-Step 'Extension tests' { npm test --prefix extension }
+Invoke-Step 'Extension build' { npm run build --prefix extension }
 Invoke-Step 'Format' { cargo fmt --all --check }
 Invoke-Step 'Clippy' { cargo clippy --workspace --all-targets -- -D warnings }
 Invoke-Step 'Rust tests' { cargo test --workspace }
 Invoke-Step 'npm audit' { npm audit --prefix app --audit-level=high }
+Invoke-Step 'npm audit (extension)' { npm audit --prefix extension --audit-level=high }

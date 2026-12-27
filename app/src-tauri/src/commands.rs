@@ -277,3 +277,16 @@ pub async fn open_details(app: AppHandle, core: State<'_, Core>, id: String) -> 
 pub async fn close_window(window: WebviewWindow) -> Cmd {
     window.close().map_err(err)
 }
+
+#[tauri::command]
+pub async fn integration_status(
+    app: AppHandle,
+    core: State<'_, Core>,
+) -> Cmd<crate::integration::Integration> {
+    Ok(crate::integration::status(&app, &core))
+}
+
+#[tauri::command]
+pub async fn repair_integration() -> Cmd {
+    crate::integration::register()
+}
