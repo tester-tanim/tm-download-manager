@@ -41,11 +41,11 @@ export function FileMap({ segments, size }: { segments: Segment[]; size: number 
           width={Math.max(0, ((s.pos - s.start) / end) * 1000)}
           height="16"
           fill="var(--accent)"
-          opacity={s.status === "active" ? 1 : 0.65}
+          opacity={s.state === "active" ? 1 : 0.65}
         />
       ))}
       {segments
-        .filter((s) => s.status === "active")
+        .filter((s) => s.state === "active")
         .map((s) => (
           <rect key={`h${s.start}`} x={(s.pos / end) * 1000} width="3" height="16" fill="var(--warn)" />
         ))}
@@ -113,7 +113,7 @@ export function Connections({ details }: { details: ItemDetails }) {
           </thead>
           <tbody>
             {segments
-              .filter((s) => s.status === "active")
+              .filter((s) => s.state === "active")
               .map((s, i) => (
                 <tr key={s.start}>
                   <td>{i + 1}</td>

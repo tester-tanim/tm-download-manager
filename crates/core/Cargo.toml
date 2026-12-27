@@ -1,0 +1,63 @@
+[package]
+name = "tm-core"
+version.workspace = true
+publish.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Application core: download manager, database, queues, scheduler, grabber, video, torrents, browser IPC."
+
+[dependencies]
+tm-engine = { path = "../engine" }
+tm-native-host = { path = "../native-host", default-features = false }
+tokio = { workspace = true }
+tokio-util = { workspace = true }
+futures-util = { workspace = true }
+bytes = { workspace = true }
+reqwest = { workspace = true, features = ["cookies", "form", "json"] }
+url = { workspace = true }
+percent-encoding = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+anyhow = { workspace = true }
+tracing = { workspace = true }
+chrono = { workspace = true }
+uuid = { workspace = true }
+regex = { workspace = true }
+sha2 = { workspace = true }
+tempfile = { workspace = true }
+rusqlite = { version = "0.40", features = ["bundled"] }
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
+librqbit = { version = "9", default-features = false, features = ["rust-tls"] }
+dirs = "7"
+scraper = "0.27"
+arboard = { version = "3.6", default-features = false }
+getrandom = "0.4"
+network-interface = "2"
+hex = "0.4"
+parking_lot = "0.12"
+fs4 = { version = "1.1", features = ["sync"] }
+# Archives: ZIP (with Deflate64 and AES), 7z, RAR (UnRAR source, own licence), tar.*
+zip = { version = "9.0.5", default-features = false, features = ["deflate", "deflate64", "bzip2", "aes-crypto"] }
+flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
+crc32fast = "1.5"
+sevenz-rust2 = { version = "0.28", default-features = false, features = ["aes256", "bzip2", "ppmd"] }
+unrar = "0.5"
+tar = "0.4"
+lzma-rust2 = { version = "0.26", default-features = false, features = ["std", "xz", "optimization"] }
+bzip2 = "0.6"
+ruzstd = "0.9"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Power", "Win32_System_Shutdown", "Win32_Security", "Win32_Security_Cryptography", "Win32_System_Threading", "Win32_System_JobObjects", "Win32_UI_WindowsAndMessaging", "Win32_System_RemoteDesktop", "Win32_System_DataExchange"] }
+winreg = "0.56"
+
+[dev-dependencies]
+tm-testserver = { path = "../testserver" }
+tokio = { workspace = true, features = ["test-util"] }
+sha1 = { workspace = true }
+sevenz-rust2 = { version = "0.28", default-features = false, features = ["aes256", "compress", "util"] }
+lzma-rust2 = { version = "0.26", default-features = false, features = ["std", "xz", "encoder"] }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }

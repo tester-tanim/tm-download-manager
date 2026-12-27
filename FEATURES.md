@@ -54,8 +54,8 @@ The number in brackets is the milestone that delivers it.
 - [ ] Own save folder
 
 ## D. Organising
-- [ ] Categories with extension rules and folders [2]
-- [ ] Custom categories [2]
+- [x] Categories with extension rules and folders [2]
+- [x] Custom categories [2]
 - [ ] Multiple queues: concurrency, order, speed limit [5]
 - [ ] Scheduler: once, daily, weekdays; start and stop time [5]
 - [ ] Scheduler wakes the computer [5]
@@ -83,21 +83,21 @@ The number in brackets is the milestone that delivers it.
 ## F. Interface
 - [ ] Virtualized table: columns, sorting, search, filters, multi-select [2]
 - [ ] Drag and drop [2]
-- [ ] Add URL window [2]
-- [ ] Download File dialog [2]
-- [ ] Details: live connections, file map, speed graph [2]
-- [ ] Completion dialog [2]
+- [x] Add URL window [2]
+- [x] Download File dialog [2]
+- [x] Details: live connections, file map, speed graph [2]
+- [x] Completion dialog [2]
 - [ ] Mini window [10]
 - [ ] Floating drop zone [10]
-- [ ] Sidebar, bottom details pane, status bar [2]
+- [x] Sidebar, bottom details pane, status bar [2]
 - [ ] Context menus, keyboard shortcuts [2]
-- [ ] Dark, light, system themes [2]
+- [x] Dark, light, system themes [2]
 - [ ] Accent colours, glass effect [10]
 - [ ] Comfortable or compact rows, interface size, reduced motion [10]
-- [ ] Original look [2]
+- [x] Original look [2]
 - [ ] Tray with idle and downloading icons [2]
 - [ ] Start with Windows, start minimized, close to tray [2]
-- [ ] Single instance [2]
+- [x] Single instance [2]
 - [ ] Notifications [2]
 - [ ] Custom sounds [10]
 - [ ] First-run setup guide [10]
@@ -157,16 +157,16 @@ The number in brackets is the milestone that delivers it.
 - [x] Verify size and known checksums after completion
 
 ### Database and recovery [2]
-- [ ] Versioned migrations
-- [ ] Automatic backup, corruption detection and restore
+- [x] Versioned migrations
+- [x] Automatic backup, corruption detection and restore
 - [ ] Atomic transactions, safe concurrent access
 - [ ] No duplicate records, integrity checks
-- [ ] Recover unfinished downloads and previous session after crash or power loss
+- [x] Recover unfinished downloads and previous session after crash or power loss
 
 ### Download management [2]
-- [ ] History and activity timeline
-- [ ] Recently completed
-- [ ] Search names and URLs
+- [x] History and activity timeline
+- [x] Recently completed
+- [x] Search names and URLs
 - [ ] Retry from context menu
 - [ ] Drag and drop URLs
 - [ ] Download priority
@@ -174,7 +174,7 @@ The number in brackets is the milestone that delivers it.
 - [ ] Resource limit on concurrent downloads
 
 ### Background running [2]
-- [ ] Downloads continue in the tray process with the window closed (no Windows service)
+- [x] Downloads continue in the tray process with the window closed (no Windows service)
 
 ### Browser [3]
 - [ ] Detect installed browsers; install native host automatically
@@ -235,11 +235,11 @@ The number in brackets is the milestone that delivers it.
 - [ ] Batched progress events, no UI polling
 
 ### Process lifecycle [2]
-- [ ] Window closed or minimized: downloads continue
+- [x] Window closed or minimized: downloads continue
 - [ ] UI restarted or view crashes: downloads not interrupted
-- [ ] Normal exit: save checkpoints, stop safely
+- [x] Normal exit: save checkpoints, stop safely
 - [ ] Windows shutdown or restart: checkpoint, recover on next launch
-- [ ] Application crash: recover unfinished downloads
+- [x] Application crash: recover unfinished downloads
 
 ### Engine [1]
 - [x] Connection limit per host
@@ -283,10 +283,10 @@ The number in brackets is the milestone that delivers it.
 ## Security (from milestone 1)
 - [ ] Loopback only, 256-bit token, constant-time compare, `Host` check, no permissive CORS
 - [ ] Cookies and tokens only to their own host; never logged
-- [ ] Passwords stored with Windows DPAPI
+- [x] Passwords stored with Windows DPAPI
 - [ ] Path traversal blocked in names, torrents, archives; unpacked size limit
-- [ ] `Zone.Identifier` on downloads; never run a downloaded file automatically
-- [ ] Names and URLs shown as text, never HTML
+- [x] `Zone.Identifier` on downloads; never run a downloaded file automatically
+- [x] Names and URLs shown as text, never HTML
 - [ ] Symlink, reparse point and decompression bomb protection
 - [ ] Secure temporary files
 - [ ] Custom commands only as configured; no shell built from names or URLs

@@ -21,7 +21,7 @@ milestone, not because its code is present.
 |---|---|---|---|
 | 0 | Workspace, lint, CI, design docs | Empty Tauri window opens, CI steps pass locally | done |
 | 1 | Engine and test server (A) | SHA-256 matches in every case, including kill and resume | done |
-| 2 | App core and main window (D, F basics) | Add, pause, resume, restart, finish from the UI | in progress |
+| 2 | App core and main window (D, F basics) | Add, pause, resume, restart, finish from the UI | done |
 | 3 | Browser integration (G without video) | Chrome, Edge, Firefox capture; browser keeps the file if the app fails | |
 | 4 | Video and streams | MP4 and MP3 work; HLS (plain, AES-128) and DASH play | |
 | 5 | Organising (rest of D) | Scheduled queue starts and stops on time; countdown cancels | |
@@ -36,13 +36,20 @@ Milestones 0 to 3 are the usable download manager. Later ones start only after t
 
 ## Next step
 
-Milestone 2: add `crates/core` and `crates/native-host` to the workspace, make their tests pass,
-wire the shell (`app/src-tauri`), then check add, pause, resume, restart and finish in the UI.
+Milestone 3: browser integration. Native host and registry entries, then the extension
+(Chromium first, then Firefox), the repair button, per-site settings and private windows.
 
 ## Not verified yet (engine)
 
 - NTLM login against a real server, proxies against a real proxy, connect timeout, sleep and wake.
 - Full disk and write errors: pause, explain, resume (needs the core).
+
+## Not verified yet (app)
+
+- Tray menu and tray icon change, notifications, drag and drop, keyboard shortcuts.
+- Start minimized setting, Properties dialog, table sorting and filters, multi-select.
+- Windows shutdown or sign-out while downloading.
+- Backup, restore, import and export from the Settings screen.
 
 ## Needed from the user (none blocks milestones 0 to 2)
 

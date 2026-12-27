@@ -2,6 +2,16 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "Capabilities of all app windows",
-  "windows": ["*"],
-  "permissions": ["core:default"]
+  "windows": [
+    "main",
+    "capture-*",
+    "details-*",
+    "complete-*"
+  ],
+  "permissions": [
+    "core:default",
+    "core:window:allow-set-title",
+    "dialog:allow-open",
+    "dialog:allow-save"
+  ]
 }

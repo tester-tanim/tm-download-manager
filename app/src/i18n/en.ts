@@ -141,7 +141,7 @@ export const en = {
   "done.folder": "Show in folder",
   "done.close": "Close",
 
-  "status.items": "{count} items",
+  "status.items": "Items: {count}",
   "status.selected": "{count} selected",
   "status.active": "{count} active",
   "status.limit": "Speed limit",

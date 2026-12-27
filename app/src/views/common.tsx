@@ -9,6 +9,7 @@ import {
   Folder,
 } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
+import { useStore } from "../lib/store.ts";
 
 const ICONS: Record<string, typeof FileIcon> = {
   video: Film,
@@ -43,10 +44,16 @@ export function Dialog({
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  // A modal dialog covers the rest of the window, so it has to show errors itself.
+  const error = useStore((s) => s.error);
   useEffect(() => {
     const dialog = ref.current;
+    useStore.setState({ error: null });
     if (dialog && !dialog.open) dialog.showModal();
-    return () => dialog?.close();
+    return () => {
+      dialog?.close();
+      useStore.setState({ error: null });
+    };
   }, []);
   return (
     <dialog
@@ -60,6 +67,11 @@ export function Dialog({
       onKeyDown={(e) => e.stopPropagation()}
     >
       {children}
+      {error && (
+        <div className="error" role="alert">
+          {error}
+        </div>
+      )}
     </dialog>
   );
 }

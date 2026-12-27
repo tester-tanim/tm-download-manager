@@ -42,12 +42,14 @@ export const useStore = create<State>(() => ({
 
 const set = useStore.setState;
 
-/** Runs a command and shows its error, if any, to the user. */
-export async function run(command: Promise<unknown>): Promise<void> {
+/** Runs a command and shows its error, if any, to the user. Says whether it worked. */
+export async function run(command: Promise<unknown>): Promise<boolean> {
   try {
     await command;
+    return true;
   } catch (e) {
     set({ error: String(e) });
+    return false;
   }
 }
 

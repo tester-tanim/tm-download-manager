@@ -1,8 +1,301 @@
+//! TM Download Manager's desktop shell: windows, tray and the bridge between the UI and the core.
+
 // No console window in release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod commands;
+mod tray;
+mod windows;
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+
+use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
+use tauri_plugin_autostart::ManagerExt;
+use tauri_plugin_notification::NotificationExt;
+use tauri_plugin_opener::OpenerExt;
+use tm_core::events::CoreEvent;
+use tm_core::manager::{Core, CoreOptions};
+use tm_core::model::DownloadItem;
+use tm_core::settings::Settings;
+
+/// The argument Windows starts the app with at logon: stay in the tray.
+const BACKGROUND: &str = "--background";
+
+/// Longest the app waits for downloads to be saved while Windows is shutting down.
+const SHUTDOWN_WAIT: Duration = Duration::from_secs(4);
+
+static QUITTING: AtomicBool = AtomicBool::new(false);
+
+/// Saves every download and exits.
+pub fn quit(app: AppHandle) {
+    if QUITTING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    for window in app.webview_windows().values() {
+        let _ = window.hide();
+    }
+    tauri::async_runtime::spawn(async move {
+        app.state::<Core>().inner().clone().shutdown().await;
+        app.exit(0);
+    });
+}
+
+/// The settings that live outside the core: start with Windows and the tray icon.
+pub fn apply_shell_settings(app: &AppHandle, settings: &Settings) {
+    let autostart = app.autolaunch();
+    let wanted = settings.general.launch_at_startup;
+    if autostart.is_enabled().is_ok_and(|on| on != wanted) {
+        let changed = if wanted {
+            autostart.enable()
+        } else {
+            autostart.disable()
+        };
+        if let Err(e) = changed {
+            tracing::warn!("start with Windows: {e}");
+        }
+    }
+    if let Some(tray) = app.tray_by_id(tray::TRAY_ID) {
+        let _ = tray.set_visible(!settings.general.hide_tray_icon);
+    }
+}
+
+fn notify(app: &AppHandle, title: &str, body: &str) {
+    if let Err(e) = app.notification().builder().title(title).body(body).show() {
+        tracing::warn!("notification: {e}");
+    }
+}
+
+fn main_on_screen(app: &AppHandle) -> bool {
+    app.get_webview_window("main")
+        .is_some_and(|w| w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false))
+}
+
+/// The completion window, or a notification when the settings ask for none.
+fn finished(app: &AppHandle, core: &Core, item: &DownloadItem) {
+    let general = core.settings().general;
+    let window = general.show_completion_dialog
+        && !(general.completion_window_in_background_only && main_on_screen(app))
+        && !(general.no_completion_window_for_queues && item.queue_id.is_some());
+    if window {
+        match windows::open(app, windows::View::Complete, &item.id) {
+            Ok(()) => return,
+            Err(e) => tracing::warn!("completion window: {e}"),
+        }
+    }
+    if general.notifications {
+        notify(app, "Download complete", &item.file_name);
+    }
+}
+
+fn handle(app: &AppHandle, core: &Core, event: &CoreEvent) {
+    match event {
+        CoreEvent::CaptureRequested(capture) => {
+            if let Err(e) = windows::open(app, windows::View::Capture, &capture.id) {
+                // Without a window nobody can answer, so take the suggested name and folder.
+                tracing::warn!("capture window: {e}");
+                if let Err(e) = core.confirm_capture_default(&capture.id) {
+                    tracing::warn!("capture: {e:#}");
+                }
+            }
+        }
+        CoreEvent::CaptureUpdated(capture) => {
+            let label = windows::label(windows::View::Capture, &capture.id);
+            let _ = app.emit_to(label, "capture", capture);
+        }
+        CoreEvent::Completed(item) => finished(app, core, item),
+        CoreEvent::Failed(item) => {
+            if core.settings().general.notifications {
+                notify(app, "Download failed", &item.file_name);
+            }
+        }
+        CoreEvent::SettingsChanged(settings) => apply_shell_settings(app, settings),
+        CoreEvent::Notify { title, body } => notify(app, title, body),
+        CoreEvent::OpenFile { path, .. } => {
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            let opened = if path.is_dir() || !tm_core::settings::never_opens(&name) {
+                app.opener().open_path(path.to_string_lossy(), None::<&str>)
+            } else {
+                app.opener().reveal_item_in_dir(path)
+            };
+            if let Err(e) = opened {
+                tracing::warn!("open finished download: {e}");
+            }
+        }
+        CoreEvent::ShowMain => windows::show_main(app),
+        CoreEvent::ExitRequested => quit(app.clone()),
+        CoreEvent::VideoRequested(_) => {
+            notify(
+                app,
+                "Not available yet",
+                "This version can't download videos from pages.",
+            );
+        }
+        CoreEvent::OpenTorrent { .. } => {
+            notify(
+                app,
+                "Not available yet",
+                "This version can't download torrents.",
+            );
+        }
+        CoreEvent::BatchRequested(_) => {
+            notify(
+                app,
+                "Not available yet",
+                "This version can't add many links at once from the browser.",
+            );
+        }
+        _ => {}
+    }
+}
+
+/// Passes the core's events on to the windows and reacts to the ones meant for the shell.
+fn follow(app: AppHandle, core: Core) {
+    use tokio::sync::broadcast::error::RecvError;
+    let mut events = core.subscribe();
+    tauri::async_runtime::spawn(async move {
+        loop {
+            let event = match events.recv().await {
+                Ok(event) => event,
+                Err(RecvError::Lagged(missed)) => {
+                    tracing::warn!("{missed} events dropped");
+                    let _ = app.emit("resync", ());
+                    continue;
+                }
+                Err(RecvError::Closed) => break,
+            };
+            let _ = app.emit("core", &event);
+            handle(&app, &core, &event);
+            tray::refresh(&app);
+        }
+    });
+}
+
+/// Writes warnings and errors to `logs/tmdm.log`, started anew once it grows large.
+fn start_log() {
+    const LARGE: u64 = 4 << 20;
+    let dir = tm_core::paths::data_dir().join("logs");
+    if std::fs::create_dir_all(&dir).is_err() {
+        return;
+    }
+    let path = dir.join("tmdm.log");
+    if std::fs::metadata(&path).is_ok_and(|m| m.len() > LARGE) {
+        let _ = std::fs::rename(&path, dir.join("tmdm.old.log"));
+    }
+    let Ok(file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+    else {
+        return;
+    };
+    let filter = tracing_subscriber::EnvFilter::try_from_default_env()
+        .unwrap_or_else(|_| "warn,tm_core=info,tm_engine=info,tmdm=info".into());
+    let _ = tracing_subscriber::fmt()
+        .with_env_filter(filter)
+        .with_writer(std::sync::Mutex::new(file))
+        .with_ansi(false)
+        .try_init();
+}
+
 fn main() {
-    tauri::Builder::default()
-        .run(tauri::generate_context!())
-        .expect("failed to run TM Download Manager");
+    start_log();
+    let app = tauri::Builder::default()
+        // Must come first: a second copy hands over to this one and exits.
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if !args.iter().any(|a| a == BACKGROUND) {
+                windows::show_main(app);
+            }
+        }))
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            Some(vec![BACKGROUND]),
+        ))
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_opener::init())
+        .invoke_handler(tauri::generate_handler![
+            commands::bootstrap,
+            commands::update_settings,
+            commands::add_url,
+            commands::get_capture,
+            commands::confirm_capture,
+            commands::cancel_capture,
+            commands::reprobe_capture,
+            commands::start_items,
+            commands::pause_items,
+            commands::pause_all,
+            commands::resume_all,
+            commands::delete_items,
+            commands::restore_items,
+            commands::empty_trash,
+            commands::remove_completed,
+            commands::redownload,
+            commands::update_item,
+            commands::item_details,
+            commands::open_item,
+            commands::reveal_item,
+            commands::upsert_category,
+            commands::delete_category,
+            commands::activity,
+            commands::adapters,
+            commands::backups,
+            commands::backup_now,
+            commands::restore_backup,
+            commands::export_settings,
+            commands::import_settings,
+            commands::export_list,
+            commands::import_list,
+            commands::open_details,
+            commands::close_window,
+        ])
+        .setup(|app| {
+            let core = tauri::async_runtime::block_on(Core::start(CoreOptions::default()))?;
+            app.manage(core.clone());
+            tray::create(app.handle())?;
+            let settings = core.settings();
+            apply_shell_settings(app.handle(), &settings);
+            follow(app.handle().clone(), core);
+            let background = std::env::args().any(|a| a == BACKGROUND);
+            if settings.general.starts_with_main_window(background) {
+                windows::show_main(app.handle());
+            }
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            let WindowEvent::CloseRequested { api, .. } = event else {
+                return;
+            };
+            let app = window.app_handle();
+            if window.label() == "main" {
+                api.prevent_close();
+                if app.state::<Core>().settings().general.close_to_tray {
+                    let _ = window.hide();
+                } else {
+                    quit(app.clone());
+                }
+            } else if let Some(id) = windows::id_of(windows::View::Capture, window.label()) {
+                // Closing the dialog is "Cancel". Nothing happens if it was already answered.
+                app.state::<Core>().cancel_capture(id);
+            }
+        })
+        .build(tauri::generate_context!())
+        .expect("failed to start TM Download Manager");
+
+    app.run(|app, event| match event {
+        // The last window closing doesn't end the app: it keeps downloading in the tray.
+        RunEvent::ExitRequested {
+            code: None, api, ..
+        } => api.prevent_exit(),
+        // Ending without "Exit" (Windows shutting down or signing out): save what's running.
+        RunEvent::Exit if !QUITTING.load(Ordering::SeqCst) => {
+            if let Some(core) = app.try_state::<Core>() {
+                let core = core.inner().clone();
+                tauri::async_runtime::block_on(async move {
+                    let _ = tokio::time::timeout(SHUTDOWN_WAIT, core.shutdown_for_restart()).await;
+                });
+            }
+        }
+        _ => {}
+    });
 }

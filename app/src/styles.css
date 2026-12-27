@@ -512,3 +512,8 @@ dialog::backdrop {
     display: none;
   }
 }
+
+/* Long paths and addresses wrap instead of widening a small window. */
+.window {
+  overflow-wrap: anywhere;
+}

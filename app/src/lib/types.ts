@@ -52,14 +52,14 @@ export interface Progress {
   fraction?: number | null;
 }
 
-export type SegmentStatus = "active" | "idle" | "done";
+export type SegmentState = "active" | "idle" | "done" | "retrying" | "failed";
 
 export interface Segment {
   start: number;
   pos: number;
   end: number;
   speed: number;
-  status: SegmentStatus;
+  state: SegmentState;
 }
 
 export interface ItemDetails {

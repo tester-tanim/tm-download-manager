@@ -28,8 +28,7 @@ export function AddUrl({ initial, onClose }: { initial: string; onClose: () => v
         login ? password : undefined,
         checksum.trim() || undefined,
       ),
-    );
-    onClose();
+    ).then((ok) => ok && onClose());
   };
 
   return (
@@ -120,8 +119,7 @@ export function Properties({ item, onClose }: { item: Item; onClose: () => void 
     if (limit * 1024 !== item.speedLimit) patch.speedLimit = Math.max(0, limit) * 1024;
     if (description !== item.description) patch.description = description;
     if (checksum !== (item.checksum ?? "")) patch.checksum = checksum.trim() || null;
-    void run(api.updateItem(item.id, patch));
-    onClose();
+    void run(api.updateItem(item.id, patch)).then((ok) => ok && onClose());
   };
 
   return (
@@ -196,8 +194,7 @@ export function CategoryDialog({ category, onClose }: { category: Category | nul
               builtin: category?.builtin ?? false,
               position: category?.position ?? count,
             }),
-          );
-          onClose();
+          ).then((ok) => ok && onClose());
         }}
       >
         <h1>{t("category.title")}</h1>
