@@ -36,8 +36,24 @@ Milestones 0 to 3 are the usable download manager. Later ones start only after t
 
 ## Next step
 
-Milestone 3: browser integration. Native host and registry entries, then the extension
-(Chromium first, then Firefox), the repair button, per-site settings and private windows.
+Finish milestone 3. Done: native host registration, Settings > Browsers (status, repair, rules),
+the extension, opt-in private windows, the "Download all links" picker. Left:
+
+- Check "launch app if closed" and the handoff of POST downloads.
+- "Same URL already downloading" question, per-browser settings.
+- Store publishing steps in docs.
+- Run the end-to-end test in Chrome and Firefox.
+
+## Not verified yet (browser)
+
+- Chrome stable (it does not load an unpacked extension from the command line) and Firefox.
+  Opera and Vivaldi.
+- Real app, run so far: link capture in Playwright Chromium, Edge and Brave; "all links" picker in
+  Playwright Chromium. Bypass key, right-click menus, images and videos lists: mock app only.
+- Private windows: covered by core and extension unit tests, not run in a real private window.
+  Only single downloads are taken from them, and they are gone after a restart.
+- One mock end-to-end step (2c, LinkedIn is never read ahead) fails on an outdated expectation.
+  Video sites belong to milestone 4.
 
 ## Not verified yet (engine)
 

@@ -511,6 +511,9 @@ const DOWNLOAD_COLUMNS: &str = "id, kind, url, final_url, file_name, save_dir, s
     speed_limit, checksum, trashed, position, mirrors, grabber_project, request, resume, media, pinned, priority";
 
 fn upsert_download_on(conn: &Connection, d: &DownloadItem) -> DbResult<()> {
+    if d.private {
+        return Ok(());
+    }
     conn.execute(
         "INSERT INTO downloads(id, kind, url, final_url, file_name, save_dir, size, downloaded, status, error,
             category, queue_id, description, referer, added_at, last_try_at, finished_at, resumable, connections,
@@ -567,6 +570,8 @@ fn upsert_download_on(conn: &Connection, d: &DownloadItem) -> DbResult<()> {
 
 fn row_to_item(r: &Row<'_>) -> DbResult<DownloadItem> {
     Ok(DownloadItem {
+        // Private downloads are never written, so none is read.
+        private: false,
         id: r.get(0)?,
         kind: ItemKind::parse(&r.get::<_, String>(1)?),
         url: r.get(2)?,

@@ -2124,3 +2124,33 @@ async fn the_limiter_starts_off_when_asked() {
         core.shutdown().await;
     }
 }
+
+#[tokio::test]
+async fn private_windows_are_opt_in_and_leave_no_trace() {
+    let tmp = tempfile::tempdir().unwrap();
+    let core = core_in(tmp.path()).await;
+    let message = serde_json::json!({
+        "id": "1", "type": "download", "url": "http://127.0.0.1:9/secret.zip", "method": "GET",
+        "filename": "secret.zip", "source": "contextMenu", "cookies": "session=abc",
+        "incognito": true,
+    });
+    let reply = core.handle(message.clone()).await;
+    assert_eq!(reply["accepted"], false, "{reply}");
+    assert!(core.bootstrap().items.is_empty());
+
+    core.update_settings(&serde_json::json!({"capture": {"privateWindows": true}}))
+        .unwrap();
+    let reply = core.handle(message).await;
+    assert_eq!(reply["accepted"], true, "{reply}");
+    let id = reply["downloadId"].as_str().unwrap().to_string();
+    assert!(core.item(&id).unwrap().private);
+    assert!(core.activity(None, 100).unwrap().is_empty());
+    core.shutdown().await;
+    drop(core);
+    let core = core_in(tmp.path()).await;
+    assert!(
+        core.bootstrap().items.is_empty(),
+        "nothing was written down"
+    );
+    core.shutdown().await;
+}

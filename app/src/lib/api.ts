@@ -8,10 +8,12 @@ import type {
   Capture,
   CaptureDecision,
   Category,
+  Batch,
   CoreEvent,
   Integration,
   ItemDetails,
   ItemPatch,
+  StartMode,
 } from "./types.ts";
 
 export const api = {
@@ -51,6 +53,9 @@ export const api = {
   importList: (path: string) => invoke<number>("import_list", { path }),
   openDetails: (id: string) => invoke<void>("open_details", { id }),
   closeWindow: () => invoke<void>("close_window"),
+  getBatch: (id: string) => invoke<Batch | null>("get_batch", { id }),
+  confirmBatch: (id: string, urls: string[], mode: StartMode) =>
+    invoke<void>("confirm_batch", { decision: { id, urls, mode } }),
   integrationStatus: () => invoke<Integration>("integration_status"),
   repairIntegration: () => invoke<void>("repair_integration"),
 };

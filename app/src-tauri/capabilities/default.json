@@ -6,7 +6,8 @@
     "main",
     "capture-*",
     "details-*",
-    "complete-*"
+    "complete-*",
+    "batch-*"
   ],
   "permissions": [
     "core:default",

@@ -569,6 +569,9 @@ impl Core {
     }
 
     fn record(&self, item: &DownloadItem, event: &str) {
+        if item.private {
+            return;
+        }
         let detail = match (event, &item.error) {
             ("failed", Some(e)) => e.as_str(),
             _ => "",

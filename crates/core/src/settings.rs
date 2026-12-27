@@ -637,6 +637,8 @@ pub struct Capture {
     pub bypass_key: BypassKey,
     /// Invert the key (#191): the browser keeps every download unless the key is held on the click.
     pub hold_to_capture: bool,
+    /// Take over downloads from private windows too.
+    pub private_windows: bool,
     pub video_button: bool,
     /// "full" (the "Download" pill) or "compact" (a small round TM Download Manager button, #215).
     pub video_button_style: String,
@@ -704,6 +706,7 @@ impl Default for Capture {
             min_size_kb: 0,
             bypass_key: BypassKey::Alt,
             hold_to_capture: false,
+            private_windows: false,
             video_button: false,
             video_button_style: "full".into(),
             video_min_duration_secs: 0,

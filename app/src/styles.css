@@ -517,3 +517,10 @@ dialog::backdrop {
 .window {
   overflow-wrap: anywhere;
 }
+
+/* The batch picker: the checkbox and size columns stay as narrow as their content. */
+.pick-list td:first-child,
+.pick-list td:last-child {
+  width: 1px;
+  white-space: nowrap;
+}

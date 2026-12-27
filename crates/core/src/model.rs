@@ -208,6 +208,10 @@ pub struct DownloadItem {
     pub resume: Option<serde_json::Value>,
     /// Video job details (title, thumbnail, chosen format) for UI display.
     pub media: Option<MediaInfo>,
+    /// Added from a private browser window: kept in memory only, never written to the database
+    /// or the activity timeline, so it is gone after a restart.
+    #[serde(default)]
+    pub private: bool,
     /// Kept in the list: "Remove completed" leaves it (#217).
     #[serde(default)]
     pub pinned: bool,

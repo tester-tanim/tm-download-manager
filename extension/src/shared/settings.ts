@@ -75,6 +75,7 @@ export const DEFAULT_SETTINGS: CaptureSettings = {
   bypassKey: 'alt',
   holdToCapture: false,
   showVideoButton: false,
+  capturePrivate: false,
   videoButtonStyle: 'full',
   videoSites: DEFAULT_VIDEO_SITES,
 };
@@ -107,6 +108,7 @@ export function normalizeSettings(input: unknown, base: CaptureSettings = DEFAUL
     excludedSites: stringList(p.excludedSites, base.excludedSites, (s) => s.toLowerCase()),
     bypassKey,
     holdToCapture: bool('holdToCapture', base.holdToCapture),
+    capturePrivate: bool('capturePrivate', base.capturePrivate),
     showVideoButton: bool('showVideoButton', base.showVideoButton),
     videoButtonStyle:
       p.videoButtonStyle === 'compact' || p.videoButtonStyle === 'full' ? p.videoButtonStyle : base.videoButtonStyle,

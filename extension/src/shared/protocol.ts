@@ -35,6 +35,8 @@ export interface CaptureSettings {
   showVideoButton: boolean;
   /** `full`: the "Download" pill; `compact`: a small round TM Download Manager button (#215). */
   videoButtonStyle: VideoButtonStyle;
+  /** Take over downloads from private windows too (off unless the user turns it on). */
+  capturePrivate: boolean;
   /** Hosts whose pages are resolved by the app (`probeVideo`, yt-dlp) instead of sniffed streams. */
   videoSites: string[];
 }

@@ -6,8 +6,8 @@ import { t } from "./i18n/index.ts";
 import { api, pickFolder } from "./lib/api.ts";
 import { formatBytes } from "./lib/format.ts";
 import { run, useStore } from "./lib/store.ts";
-import type { Capture, Conflict, StartMode } from "./lib/types.ts";
-import { Field } from "./views/common.tsx";
+import type { Batch, Capture, Conflict, StartMode } from "./lib/types.ts";
+import { Check, Field } from "./views/common.tsx";
 import { Connections, General, useDetails } from "./views/Details.tsx";
 
 const close = () => void api.closeWindow();
@@ -194,6 +194,69 @@ export function CompleteWindow({ id }: { id: string }) {
         </button>
         <button className="button primary" autoFocus onClick={() => void run(api.openItem(id).then(close))}>
           {t("done.open")}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export function BatchWindow({ id }: { id: string }) {
+  const [batch, setBatch] = useState<Batch | null>(null);
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const error = useStore((s) => s.error);
+
+  useEffect(() => {
+    void api.getBatch(id).then((b) => {
+      if (!b) return close();
+      setBatch(b);
+      setPicked(new Set(b.entries.map((e) => e.url)));
+    });
+  }, [id]);
+
+  if (!batch) return null;
+  const add = (mode: StartMode) =>
+    void run(api.confirmBatch(id, [...picked], mode)).then((ok) => ok && close());
+  const toggle = (url: string, on: boolean) => {
+    const next = new Set(picked);
+    if (on) next.add(url);
+    else next.delete(url);
+    setPicked(next);
+  };
+
+  return (
+    <div className="window form">
+      <h1>{batch.title || t("batch.title")}</h1>
+      <Check
+        label={t("batch.all", { count: picked.size })}
+        checked={picked.size === batch.entries.length}
+        onChange={(on) => setPicked(new Set(on ? batch.entries.map((e) => e.url) : []))}
+      />
+      <div style={{ flex: 1, overflow: "auto", minHeight: 0 }}>
+        <table className="grid-table pick-list">
+          <tbody>
+            {batch.entries.map((e) => (
+              <tr key={e.url}>
+                <td>
+                  <input type="checkbox" aria-label={e.fileName} checked={picked.has(e.url)}
+                    onChange={(x) => toggle(e.url, x.target.checked)} />
+                </td>
+                <td title={e.url}>{e.fileName}</td>
+                <td>{e.size === null ? "" : formatBytes(e.size)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {error && <span className="error">{error}</span>}
+      <div className="actions">
+        <button className="button start" onClick={close}>
+          {t("common.cancel")}
+        </button>
+        <button className="button" disabled={!picked.size} onClick={() => add({ type: "later" })}>
+          {t("capture.later")}
+        </button>
+        <button className="button primary" disabled={!picked.size} onClick={() => add({ type: "now" })}>
+          {t("capture.start")}
         </button>
       </div>
     </div>

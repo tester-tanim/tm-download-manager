@@ -54,6 +54,8 @@ pub struct NewItem {
     /// "Open when finished" ticked or unticked in the window (`None`: as Settings › Downloads
     /// says, #391).
     pub open_when_finished: Option<bool>,
+    /// From a private browser window.
+    pub private: bool,
 }
 
 pub(crate) struct PendingCapture {
@@ -377,6 +379,7 @@ impl Core {
         }
         DownloadItem {
             id: new_id(),
+            private: n.private,
             kind,
             url: n.url.clone(),
             final_url: None,
@@ -899,6 +902,10 @@ impl Core {
     }
 
     pub fn confirm_batch(&self, d: BatchDecision) -> Result<Vec<DownloadItem>> {
+        // Checked first, so the window stays answerable.
+        if let Some(dir) = &d.save_dir {
+            super::require_full_path(dir)?;
+        }
         let batch = self
             .0
             .state
@@ -1665,6 +1672,7 @@ impl Core {
             "showVideoButton": s.capture.video_button,
             "videoButtonStyle": s.capture.video_button_style,
             "videoSites": VIDEO_SITES,
+            "capturePrivate": s.capture.private_windows,
         })
     }
 
@@ -1710,6 +1718,12 @@ impl Core {
             let _ = std::fs::write(self.0.data_dir.join("extension-seen"), now.to_string());
         }
         let ty = msg.get("type").and_then(|v| v.as_str()).unwrap_or("");
+        // Private windows are left alone unless the user turned that on.
+        let private = msg.get("incognito").and_then(|v| v.as_bool()) == Some(true);
+        // Only single downloads can be kept out of the database, so nothing else is taken there.
+        if private && (!self.settings().capture.private_windows || msg["type"] != "download") {
+            return serde_json::json!({"ok": true, "accepted": false, "reason": "privateWindow"});
+        }
         let s = |key: &str| {
             msg.get(key)
                 .and_then(|v| v.as_str())
@@ -1747,14 +1761,16 @@ impl Core {
                 serde_json::json!({"ok": true})
             }
             "download" => {
-                tracing::info!(
-                    "browser download request from {}",
-                    s("url")
-                        .as_deref()
-                        .and_then(|u| url::Url::parse(u).ok())
-                        .and_then(|u| u.host_str().map(str::to_string))
-                        .unwrap_or_default()
-                );
+                if !private {
+                    tracing::info!(
+                        "browser download request from {}",
+                        s("url")
+                            .as_deref()
+                            .and_then(|u| url::Url::parse(u).ok())
+                            .and_then(|u| u.host_str().map(str::to_string))
+                            .unwrap_or_default()
+                    );
+                }
                 // "Capture only with the key" (#191): an extension older than 1.4.0 doesn't know
                 // the setting and hands over every download it catches. Those stay in the
                 // browser, as the setting says; a newer extension tells how it decided.
@@ -1776,6 +1792,7 @@ impl Core {
                 // A name the browser gave without an extension gets the type's (#121).
                 let mime = s("mime");
                 let n = NewItem {
+                    private,
                     url,
                     file_name: s("filename")
                         .map(|f| f.rsplit(['/', '\\']).next().unwrap_or(&f).to_string())

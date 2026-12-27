@@ -139,12 +139,11 @@ fn handle(app: &AppHandle, core: &Core, event: &CoreEvent) {
                 "This version can't download torrents.",
             );
         }
-        CoreEvent::BatchRequested(_) => {
-            notify(
-                app,
-                "Not available yet",
-                "This version can't add many links at once from the browser.",
-            );
+        CoreEvent::BatchRequested(batch) => {
+            if let Err(e) = windows::open(app, windows::View::Batch, &batch.id) {
+                tracing::warn!("batch window: {e}");
+                core.cancel_batch(&batch.id);
+            }
         }
         _ => {}
     }
@@ -222,6 +221,8 @@ fn main() {
             commands::get_capture,
             commands::confirm_capture,
             commands::cancel_capture,
+            commands::get_batch,
+            commands::confirm_batch,
             commands::reprobe_capture,
             commands::start_items,
             commands::pause_items,
@@ -286,6 +287,8 @@ fn main() {
             } else if let Some(id) = windows::id_of(windows::View::Capture, window.label()) {
                 // Closing the dialog is "Cancel". Nothing happens if it was already answered.
                 app.state::<Core>().cancel_capture(id);
+            } else if let Some(id) = windows::id_of(windows::View::Batch, window.label()) {
+                app.state::<Core>().cancel_batch(id);
             }
         })
         .build(tauri::generate_context!())

@@ -8,6 +8,8 @@ pub enum View {
     Capture,
     Details,
     Complete,
+    /// The list of links "Download all" found on a page.
+    Batch,
 }
 
 impl View {
@@ -16,6 +18,7 @@ impl View {
             View::Capture => "capture",
             View::Details => "details",
             View::Complete => "complete",
+            View::Batch => "batch",
         }
     }
 
@@ -24,6 +27,7 @@ impl View {
             View::Capture => "Download file",
             View::Details => "Download details",
             View::Complete => "Download complete",
+            View::Batch => "Download all",
         }
     }
 
@@ -32,6 +36,7 @@ impl View {
             View::Capture => (600.0, 430.0),
             View::Details => (640.0, 560.0),
             View::Complete => (460.0, 210.0),
+            View::Batch => (720.0, 560.0),
         }
     }
 }

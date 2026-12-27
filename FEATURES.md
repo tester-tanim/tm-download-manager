@@ -110,8 +110,8 @@ The number in brackets is the milestone that delivers it.
 
 ## G. Browser extension [3]
 - [ ] Chrome
-- [ ] Edge
-- [ ] Brave
+- [x] Edge
+- [x] Brave
 - [ ] Opera
 - [ ] Vivaldi
 - [ ] Firefox
@@ -125,7 +125,7 @@ The number in brackets is the milestone that delivers it.
 - [ ] Minimum video duration rule [4]
 - [ ] Connection status, launch app if closed
 - [ ] "Repair integration" button
-- [ ] Browser continues the download if the app cannot take it
+- [x] Browser continues the download if the app cannot take it
 
 ## H. AI agents and command line [8]
 - [ ] MCP server, off by default
@@ -177,7 +177,7 @@ The number in brackets is the milestone that delivers it.
 - [x] Downloads continue in the tray process with the window closed (no Windows service)
 
 ### Browser [3]
-- [ ] Detect installed browsers; install native host automatically
+- [x] Detect installed browsers; install native host automatically
 - [ ] Per-browser settings
 - [ ] Many captures at once without duplicates
 - [ ] Recover after communication failure

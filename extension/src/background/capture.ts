@@ -64,6 +64,11 @@ interface HandOffInput {
 export async function maybeHandOff({ candidate, req, incognito, onAsk }: HandOffInput): Promise<boolean> {
   const t0 = performance.now();
   const st = await getState();
+  // A private window's download stays in the browser, cookies unread, unless that's turned on.
+  if (incognito && !st.settings.capturePrivate) {
+    lastCapture.result = 'skipped: privateWindow';
+    return false;
+  }
   const isBypass = bypass.isActive([candidate.url, candidate.finalUrl, req?.originalUrl]);
   const decision = decideCapture(candidate, st.settings, { paused: st.paused, bypass: isBypass });
   lastCapture.url = candidate.url;

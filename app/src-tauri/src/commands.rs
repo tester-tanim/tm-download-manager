@@ -4,8 +4,10 @@ use std::path::{Path, PathBuf};
 
 use tauri::{AppHandle, State, WebviewWindow};
 use tauri_plugin_opener::OpenerExt;
-use tm_core::events::{CaptureInfo, CaptureSource};
-use tm_core::manager::{Bootstrap, CaptureDecision, Core, ItemDetails, ItemPatch, NewItem};
+use tm_core::events::{BatchInfo, CaptureInfo, CaptureSource};
+use tm_core::manager::{
+    BatchDecision, Bootstrap, CaptureDecision, Core, ItemDetails, ItemPatch, NewItem,
+};
 use tm_core::model::{Activity, Category, DownloadItem, Status};
 use tm_core::network::Adapter;
 use tm_core::recovery::BackupInfo;
@@ -289,4 +291,15 @@ pub async fn integration_status(
 #[tauri::command]
 pub async fn repair_integration() -> Cmd {
     crate::integration::register()
+}
+
+#[tauri::command]
+pub async fn get_batch(core: State<'_, Core>, id: String) -> Cmd<Option<BatchInfo>> {
+    Ok(core.pending_batch(&id))
+}
+
+#[tauri::command]
+pub async fn confirm_batch(core: State<'_, Core>, decision: BatchDecision) -> Cmd {
+    core.confirm_batch(decision).map_err(err)?;
+    Ok(())
 }

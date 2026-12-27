@@ -3,13 +3,13 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
 import { applyTheme, connect, useStore } from "./lib/store.ts";
-import { CaptureWindow, CompleteWindow, DetailsWindow } from "./windows.tsx";
+import { BatchWindow, CaptureWindow, CompleteWindow, DetailsWindow } from "./windows.tsx";
 import "./styles.css";
 
 declare global {
   interface Window {
     /** Set by the shell before the page loads in a secondary window. */
-    __TMDM_ROUTE__?: { view: "capture" | "details" | "complete"; id: string };
+    __TMDM_ROUTE__?: { view: "capture" | "details" | "complete" | "batch"; id: string };
   }
 }
 
@@ -27,6 +27,8 @@ createRoot(document.getElementById("root")!).render(
       <DetailsWindow id={route.id} />
     ) : route?.view === "complete" ? (
       <CompleteWindow id={route.id} />
+    ) : route?.view === "batch" ? (
+      <BatchWindow id={route.id} />
     ) : (
       <App />
     )}

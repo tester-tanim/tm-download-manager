@@ -116,6 +116,7 @@ export interface Settings {
     minSizeKb: number;
     bypassKey: string;
     holdToCapture: boolean;
+    privateWindows: boolean;
   };
   general: {
     launchAtStartup: boolean;
@@ -179,6 +180,12 @@ export interface Bootstrap {
   settings: Settings;
   dataDir: string;
   captures: Capture[];
+}
+
+export interface Batch {
+  id: string;
+  title: string;
+  entries: { url: string; fileName: string; size: number | null }[];
 }
 
 export interface Capture {
