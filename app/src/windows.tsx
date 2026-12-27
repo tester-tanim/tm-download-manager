@@ -1,0 +1,201 @@
+// The secondary windows: "Download file", download details and "Download complete".
+
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { useEffect, useState, type FormEvent } from "react";
+import { t } from "./i18n/index.ts";
+import { api, pickFolder } from "./lib/api.ts";
+import { formatBytes } from "./lib/format.ts";
+import { run, useStore } from "./lib/store.ts";
+import type { Capture, Conflict, StartMode } from "./lib/types.ts";
+import { Field } from "./views/common.tsx";
+import { Connections, General, useDetails } from "./views/Details.tsx";
+
+const close = () => void api.closeWindow();
+
+export function CaptureWindow({ id }: { id: string }) {
+  const [capture, setCapture] = useState<Capture | null>(null);
+  const [fileName, setFileName] = useState<string | null>(null);
+  const [saveDir, setSaveDir] = useState<string | null>(null);
+  const [category, setCategory] = useState<string | null>(null);
+  const [conflict, setConflict] = useState<Conflict>("rename");
+  const [queueId, setQueueId] = useState("main");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const categories = useStore((s) => s.categories);
+  const queues = useStore((s) => s.queues);
+  const error = useStore((s) => s.error);
+
+  useEffect(() => {
+    const listening = getCurrentWindow().listen<Capture>("capture", (e) => setCapture(e.payload));
+    void listening.then(() => api.getCapture(id)).then((c) => (c ? setCapture(c) : close()));
+    const key = (e: KeyboardEvent) => e.key === "Escape" && void api.cancelCapture(id).then(close);
+    window.addEventListener("keydown", key);
+    return () => {
+      window.removeEventListener("keydown", key);
+      void listening.then((stop) => stop());
+    };
+  }, [id]);
+
+  if (!capture) return null;
+  const name = fileName ?? capture.fileName;
+  const folder = saveDir ?? capture.saveDir;
+  const picked = category ?? capture.category;
+
+  const confirm = async (mode: StartMode) => {
+    try {
+      await api.confirmCapture({
+        id,
+        fileName: name,
+        saveDir: folder,
+        category: picked,
+        mode,
+        conflict: capture.exists ? conflict : undefined,
+        ...(username ? { username, password } : {}),
+      });
+      close();
+    } catch (e) {
+      useStore.setState({ error: String(e) });
+    }
+  };
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    void confirm({ type: "now" });
+  };
+
+  return (
+    <form className="window form" onSubmit={submit}>
+      <div className="note" style={{ overflowWrap: "anywhere" }}>
+        {capture.url}
+      </div>
+      {capture.already && <span className="warning">{t("capture.already")}</span>}
+      <Field label={t("capture.saveAs")}>
+        <input autoFocus value={name} onChange={(e) => setFileName(e.target.value)} />
+      </Field>
+      <Field label={t("capture.folder")}>
+        <div className="inline">
+          <input value={folder} onChange={(e) => setSaveDir(e.target.value)} />
+          <button type="button" className="button" onClick={() => void pickFolder(folder).then((d) => d && setSaveDir(d))}>
+            {t("capture.browse")}
+          </button>
+        </div>
+      </Field>
+      <div className="inline">
+        <Field label={t("capture.category")}>
+          <select value={picked} onChange={(e) => setCategory(e.target.value)}>
+            {categories.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label={t("capture.size")}>
+          <input readOnly value={capture.probing ? t("capture.checking") : formatBytes(capture.size)} />
+        </Field>
+      </div>
+      {capture.resumable !== null && (
+        <span className={capture.resumable ? "note" : "warning"}>
+          {capture.resumable ? t("capture.resumable") : t("capture.notResumable")}
+        </span>
+      )}
+      {capture.probeError && <span className="error">{capture.probeError}</span>}
+      {capture.needsAuth && (
+        <div className="inline">
+          <input placeholder={t("add.username")} value={username} onChange={(e) => setUsername(e.target.value)} />
+          <input type="password" placeholder={t("add.password")} value={password} onChange={(e) => setPassword(e.target.value)} />
+          <button type="button" className="button" onClick={() => void run(api.reprobeCapture(id, username, password))}>
+            {t("capture.retryLogin")}
+          </button>
+        </div>
+      )}
+      {capture.exists && (
+        <div className="inline warning">
+          <span>{t("capture.exists")}</span>
+          <select value={conflict} style={{ width: "auto" }} onChange={(e) => setConflict(e.target.value as Conflict)}>
+            <option value="rename">{t("capture.rename")}</option>
+            <option value="overwrite">{t("capture.overwrite")}</option>
+          </select>
+        </div>
+      )}
+      {error && <span className="error">{error}</span>}
+      <div className="actions">
+        <button type="button" className="button start" onClick={() => void api.cancelCapture(id).then(close)}>
+          {t("common.cancel")}
+        </button>
+        {queues.length > 1 && (
+          <select value={queueId} style={{ width: "auto" }} aria-label={t("capture.queue")} onChange={(e) => setQueueId(e.target.value)}>
+            {queues.map((q) => (
+              <option key={q.id} value={q.id}>
+                {q.name}
+              </option>
+            ))}
+          </select>
+        )}
+        <button type="button" className="button" onClick={() => void confirm({ type: "queue", queueId })}>
+          {t("capture.queue")}
+        </button>
+        <button type="button" className="button" onClick={() => void confirm({ type: "later" })}>
+          {t("capture.later")}
+        </button>
+        <button className="button primary">{t("capture.start")}</button>
+      </div>
+    </form>
+  );
+}
+
+export function DetailsWindow({ id }: { id: string }) {
+  const details = useDetails(id);
+  const item = details?.item;
+  useEffect(() => {
+    if (item) void getCurrentWindow().setTitle(item.fileName);
+  }, [item?.fileName]);
+  if (!details || !item) return null;
+  return (
+    <div className="window form">
+      <h1>{item.fileName}</h1>
+      <General item={item} />
+      <Connections details={details} />
+      <div className="actions">
+        {item.status !== "completed" &&
+          (["connecting", "downloading", "retrying", "queued"].includes(item.status) ? (
+            <button className="button" onClick={() => void run(api.pauseItems([id]))}>
+              {t("menu.pause")}
+            </button>
+          ) : (
+            <button className="button" onClick={() => void run(api.startItems([id]))}>
+              {t("menu.resume")}
+            </button>
+          ))}
+        <button className="button" onClick={close}>
+          {t("common.close")}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export function CompleteWindow({ id }: { id: string }) {
+  const item = useStore((s) => s.items.get(id));
+  if (!item) return null;
+  return (
+    <div className="window form">
+      <h1>{t("done.title")}</h1>
+      <strong style={{ overflowWrap: "anywhere" }}>{item.fileName}</strong>
+      <span className="note">
+        {formatBytes(item.size ?? item.downloaded)} · {item.saveDir}
+      </span>
+      <div className="actions">
+        <button className="button start" onClick={close}>
+          {t("done.close")}
+        </button>
+        <button className="button" onClick={() => void run(api.revealItem(id).then(close))}>
+          {t("done.folder")}
+        </button>
+        <button className="button primary" autoFocus onClick={() => void run(api.openItem(id).then(close))}>
+          {t("done.open")}
+        </button>
+      </div>
+    </div>
+  );
+}

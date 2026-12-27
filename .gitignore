@@ -1,0 +1,12 @@
+/target/
+node_modules/
+dist/
+build/
+app/src-tauri/gen/
+app/src-tauri/binaries/
+*.log
+.env
+*.pem
+*.key
+*.p8
+*.pfx

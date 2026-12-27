@@ -1,0 +1,183 @@
+import { useEffect, useState } from "react";
+import { t } from "../i18n/index.ts";
+import { api } from "../lib/api.ts";
+import { formatBytes, formatDate, formatSpeed } from "../lib/format.ts";
+import { isRunning } from "../lib/list.ts";
+import { useStore } from "../lib/store.ts";
+import type { Activity, Item, ItemDetails, Segment } from "../lib/types.ts";
+
+type Tab = "general" | "connections" | "activity";
+
+/**
+ * The details of one item, refreshed when the core reports progress for it (no polling): the
+ * progress map changes at most four times a second.
+ */
+export function useDetails(id: string | null): ItemDetails | null {
+  const [details, setDetails] = useState<ItemDetails | null>(null);
+  const item = useStore((s) => (id ? s.items.get(id) : undefined));
+  const progress = useStore((s) => (id ? s.progress.get(id) : undefined));
+  useEffect(() => {
+    if (!id) {
+      setDetails(null);
+      return;
+    }
+    let current = true;
+    void api.itemDetails(id).then((d) => current && setDetails(d));
+    return () => {
+      current = false;
+    };
+  }, [id, item, progress]);
+  return details?.item.id === id ? details : null;
+}
+
+export function FileMap({ segments, size }: { segments: Segment[]; size: number | null }) {
+  const end = size ?? Math.max(1, ...segments.map((s) => s.pos));
+  return (
+    <svg className="filemap" viewBox="0 0 1000 16" preserveAspectRatio="none" role="img" aria-label={t("details.fileMap")}>
+      {segments.map((s) => (
+        <rect
+          key={s.start}
+          x={(s.start / end) * 1000}
+          width={Math.max(0, ((s.pos - s.start) / end) * 1000)}
+          height="16"
+          fill="var(--accent)"
+          opacity={s.status === "active" ? 1 : 0.65}
+        />
+      ))}
+      {segments
+        .filter((s) => s.status === "active")
+        .map((s) => (
+          <rect key={`h${s.start}`} x={(s.pos / end) * 1000} width="3" height="16" fill="var(--warn)" />
+        ))}
+    </svg>
+  );
+}
+
+export function SpeedGraph({ samples }: { samples: number[] }) {
+  const max = Math.max(1, ...samples);
+  const points = samples.map((v, i) => `${(i / Math.max(1, 239)) * 600},${54 - (v / max) * 52}`).join(" ");
+  return (
+    <figure style={{ margin: 0 }}>
+      <svg className="graph" viewBox="0 0 600 56" preserveAspectRatio="none" role="img" aria-label={t("details.speedGraph")}>
+        <polyline points={points} fill="none" stroke="currentColor" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+      </svg>
+      <figcaption className="note">
+        {t("details.speedGraph")} · {formatSpeed(max)}
+      </figcaption>
+    </figure>
+  );
+}
+
+export function General({ item }: { item: Item }) {
+  const resume =
+    item.resumable === null ? t("details.resumeUnknown") : item.resumable ? t("details.resumeYes") : t("details.resumeNo");
+  const rows: [string, string | null][] = [
+    [t("details.address"), item.url],
+    [t("details.savedTo"), `${item.saveDir}\\${item.fileName}`],
+    [t("details.downloaded"), `${formatBytes(item.downloaded)} / ${formatBytes(item.size)}`],
+    [t("details.resume"), resume],
+    [t("details.added"), formatDate(item.addedAt)],
+    [t("details.finished"), item.finishedAt ? formatDate(item.finishedAt) : null],
+    [t("details.checksum"), item.checksum],
+    [t("details.error"), item.error],
+  ];
+  return (
+    <dl className="facts">
+      {rows.map(
+        ([label, value]) =>
+          value && (
+            <div key={label} style={{ display: "contents" }}>
+              <dt>{label}</dt>
+              <dd className={label === t("details.error") ? "error" : undefined}>{value}</dd>
+            </div>
+          ),
+      )}
+    </dl>
+  );
+}
+
+export function Connections({ details }: { details: ItemDetails }) {
+  const { item, segments, speedHistory } = details;
+  return (
+    <>
+      <FileMap segments={segments} size={item.size} />
+      <SpeedGraph samples={speedHistory} />
+      {isRunning(item.status) ? (
+        <table className="grid-table">
+          <thead>
+            <tr>
+              <th>{t("details.connection")}</th>
+              <th>{t("details.received")}</th>
+              <th>{t("details.speed")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {segments
+              .filter((s) => s.status === "active")
+              .map((s, i) => (
+                <tr key={s.start}>
+                  <td>{i + 1}</td>
+                  <td>{formatBytes(s.pos - s.start)}</td>
+                  <td>{formatSpeed(s.speed)}</td>
+                </tr>
+              ))}
+          </tbody>
+        </table>
+      ) : (
+        <p className="note">{t("details.noConnections")}</p>
+      )}
+    </>
+  );
+}
+
+function ActivityList({ item }: { item: Item }) {
+  const [entries, setEntries] = useState<Activity[]>([]);
+  useEffect(() => {
+    let current = true;
+    void api.activity(item.id, 100).then((a) => current && setEntries(a));
+    return () => {
+      current = false;
+    };
+  }, [item.id, item.status, item.trashed]);
+  if (!entries.length) return <p className="note">{t("activity.empty")}</p>;
+  return (
+    <table className="grid-table">
+      <tbody>
+        {entries.map((e) => (
+          <tr key={e.id}>
+            <td>{formatDate(e.at)}</td>
+            <td>{t(`activity.${e.event}` as Parameters<typeof t>[0])}</td>
+            <td className="error">{e.detail}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+export function DetailsPane({ id }: { id: string | null }) {
+  const [tab, setTab] = useState<Tab>("general");
+  const details = useDetails(id);
+  return (
+    <section className="details">
+      <div className="tabs" role="tablist">
+        {(["general", "connections", "activity"] as const).map((k) => (
+          <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>
+            {t(`details.${k}` as const)}
+          </button>
+        ))}
+      </div>
+      <div className="tabpanel" role="tabpanel">
+        {!details ? (
+          <p className="note">{t("details.select")}</p>
+        ) : tab === "general" ? (
+          <General item={details.item} />
+        ) : tab === "connections" ? (
+          <Connections details={details} />
+        ) : (
+          <ActivityList item={details.item} />
+        )}
+      </div>
+    </section>
+  );
+}

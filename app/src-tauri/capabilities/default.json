@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Capabilities of all app windows",
+  "windows": ["*"],
+  "permissions": ["core:default"]
+}

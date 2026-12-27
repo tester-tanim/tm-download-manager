@@ -1,0 +1,311 @@
+# Features
+
+`[x]` means the feature was run and checked. Code that exists but has not been run stays `[ ]`.
+The number in brackets is the milestone that delivers it.
+
+## A. Download engine [1]
+- [ ] HTTP and HTTPS downloads
+- [ ] FTP and FTPS downloads [6]
+- [ ] Up to 32 connections per file, each a separate connection
+- [ ] Dynamic segmentation (idle connection takes half of the largest remaining part)
+- [ ] Pause and resume after app restart or crash
+- [ ] Resume after sleep and network loss
+- [ ] Validate size, ETag, Last-Modified with `If-Range`
+- [ ] Checkpoint only after data is flushed
+- [ ] Detect server connection limits, lower the count, remember per host
+- [ ] Retries with backoff
+- [ ] Write straight into the final file (NTFS sparse), free-space check
+- [ ] Speed limit: global, live
+- [ ] Speed limit: per queue, live
+- [ ] Speed limit: per download, live
+- [ ] Mirrors
+- [ ] Refresh download address
+- [ ] Basic, Digest, NTLM login
+- [ ] System, HTTP, SOCKS5 proxy
+- [ ] Proxy for all sites or listed sites only
+- [ ] MD5, SHA-1, SHA-256 verification
+- [ ] Use server timestamp
+
+## B. Video, audio and streams [4]
+- [ ] YouTube and other yt-dlp sites: MP4 up to 8K/HDR
+- [ ] Audio only (MP3 and other formats)
+- [ ] Quality and codec choice
+- [ ] Subtitles (embedded, SRT, VTT)
+- [ ] Audio language
+- [ ] Chapters, thumbnail, metadata
+- [ ] SponsorBlock
+- [ ] Playlists (numbered, own folder)
+- [ ] Download part of a video (time range or chapter)
+- [ ] HLS streams
+- [ ] DASH streams
+- [ ] AES-128 HLS
+- [ ] TS and MKV to MP4 without re-encoding
+- [ ] File name templates
+- [ ] Cookies from browser
+- [ ] DRM content refused
+
+## C. Torrents [6]
+- [ ] Magnet links and `.torrent` files
+- [ ] File selection
+- [ ] Peers and pieces view
+- [ ] Extra trackers, listening port, proxy
+- [ ] Watched folder
+- [ ] Own save folder
+
+## D. Organising
+- [ ] Categories with extension rules and folders [2]
+- [ ] Custom categories [2]
+- [ ] Multiple queues: concurrency, order, speed limit [5]
+- [ ] Scheduler: once, daily, weekdays; start and stop time [5]
+- [ ] Scheduler wakes the computer [5]
+- [ ] Finish actions: nothing, sound, exit, lock, sleep, hibernate, shut down, command [5]
+- [ ] Cancellable countdown [5]
+- [ ] Site grabber: depth, scope, filters, login, robots.txt, projects [5]
+- [ ] Batch download from patterns or pasted list [5]
+- [ ] Clipboard monitor [5]
+- [ ] Duplicate detection: keep both, overwrite, ask [5]
+- [ ] Trash and restore [5]
+- [ ] Download again [5]
+- [ ] Statistics: today, 7 days, 30 days, all time, top sites, by category [5]
+- [ ] Export and import of list and settings [5]
+
+## E. After download and tools [7]
+- [ ] Extract ZIP, RAR, 7z
+- [ ] Password list, delete archive option
+- [ ] Look inside a ZIP and download one file
+- [ ] Convert pictures, music, video
+- [ ] Make a file smaller to a target size
+- [ ] Pack into ZIP
+- [ ] Open when finished (never programs or scripts)
+- [ ] Antivirus scan: Defender or custom command
+
+## F. Interface
+- [ ] Virtualized table: columns, sorting, search, filters, multi-select [2]
+- [ ] Drag and drop [2]
+- [ ] Add URL window [2]
+- [ ] Download File dialog [2]
+- [ ] Details: live connections, file map, speed graph [2]
+- [ ] Completion dialog [2]
+- [ ] Mini window [10]
+- [ ] Floating drop zone [10]
+- [ ] Sidebar, bottom details pane, status bar [2]
+- [ ] Context menus, keyboard shortcuts [2]
+- [ ] Dark, light, system themes [2]
+- [ ] Accent colours, glass effect [10]
+- [ ] Comfortable or compact rows, interface size, reduced motion [10]
+- [ ] Original look [2]
+- [ ] Tray with idle and downloading icons [2]
+- [ ] Start with Windows, start minimized, close to tray [2]
+- [ ] Single instance [2]
+- [ ] Notifications [2]
+- [ ] Custom sounds [10]
+- [ ] First-run setup guide [10]
+- [ ] Searchable settings [10]
+- [ ] In-app help, "What's new" [10]
+- [ ] Languages with system detection: English [2], Bangla [10]
+- [ ] Arabic, Persian (RTL, Solar Hijri) [10]
+- [ ] Chinese (Simplified, Traditional), Czech, French, German, Greek, Spanish [10]
+- [ ] Armenian, Italian, Indonesian, Japanese, Polish, Portuguese (Brazil), Russian, Turkish, Vietnamese [10]
+
+## G. Browser extension [3]
+- [ ] Chrome
+- [ ] Edge
+- [ ] Brave
+- [ ] Opera
+- [ ] Vivaldi
+- [ ] Firefox
+- [ ] Take over downloads with cookies, referrer, user agent, POST data
+- [ ] Bypass key and "only with key" mode
+- [ ] "Download video" button over players [4]
+- [ ] Popup listing detected streams with qualities [4]
+- [ ] Right-click: download link
+- [ ] Right-click: download all links, images, videos
+- [ ] Rules: file types, MIME types, minimum size, excluded and hidden sites
+- [ ] Minimum video duration rule [4]
+- [ ] Connection status, launch app if closed
+- [ ] "Repair integration" button
+- [ ] Browser continues the download if the app cannot take it
+
+## H. AI agents and command line [8]
+- [ ] MCP server, off by default
+- [ ] CLI, off by default
+- [ ] add, list, get, wait, pause, resume, remove from list, queues, speed limit, statistics, show window
+- [ ] `--json` output
+- [ ] These commands never delete files
+
+## I. TM Send [9]
+- [ ] Send files, folders, text (LocalSend compatible)
+- [ ] Discovery, add by address, accept/decline, PIN, trusted devices, history
+- [ ] Off by default, no cloud
+
+## J. Updates and packaging [11]
+- [ ] Per-user installer without admin rights
+- [ ] MSI for all users
+- [ ] Portable ZIP
+- [ ] Signed auto-update from the user's GitHub releases
+- [ ] No ads, accounts or telemetry
+
+## K. Reliability, control and extras
+
+### Engine [1]
+- [ ] Recover from disk write errors and a full disk (pause, explain, resume)
+- [ ] Configurable buffer size
+- [ ] Choose the network interface
+- [ ] IPv4/IPv6 fallback
+- [ ] Automatic range detection with single-connection fallback
+- [ ] Verify size and known checksums after completion
+
+### Database and recovery [2]
+- [ ] Versioned migrations
+- [ ] Automatic backup, corruption detection and restore
+- [ ] Atomic transactions, safe concurrent access
+- [ ] No duplicate records, integrity checks
+- [ ] Recover unfinished downloads and previous session after crash or power loss
+
+### Download management [2]
+- [ ] History and activity timeline
+- [ ] Recently completed
+- [ ] Search names and URLs
+- [ ] Retry from context menu
+- [ ] Drag and drop URLs
+- [ ] Download priority
+- [ ] Advanced filters and sorting
+- [ ] Resource limit on concurrent downloads
+
+### Background running [2]
+- [ ] Downloads continue in the tray process with the window closed (no Windows service)
+
+### Browser [3]
+- [ ] Detect installed browsers; install native host automatically
+- [ ] Per-browser settings
+- [ ] Many captures at once without duplicates
+- [ ] Recover after communication failure
+- [ ] Private windows only if enabled; never save their cookies or history
+- [ ] Store packages for Chrome, Edge, Mozilla, with publishing steps
+
+### Video [4]
+- [ ] Remember last choices, preferred format and subtitle languages
+- [ ] Audio presets
+- [ ] Channel downloads
+- [ ] Selective playlist items
+- [ ] Automatic tagging
+- [ ] Video jobs use normal queues
+- [ ] Refresh expired media URLs
+
+### Organising [5]
+- [ ] Folder rules by extension and site
+- [ ] Import lists from other download managers
+- [ ] Export history to CSV and JSON
+- [ ] Download link checker
+- [ ] Bandwidth monitor, history, dashboard
+
+### Torrents [6]
+- [ ] Download and upload limits, global and per torrent
+- [ ] DHT, PEX, LSD (off for private torrents)
+- [ ] Seeding management with ratio and time limits
+- [ ] Priority
+- [ ] Resume after restart
+
+### Interface [10]
+- [ ] Customizable toolbar, columns, widths, shortcuts
+- [ ] Accessibility: keyboard only, screen reader, contrast
+- [ ] Multiple monitors; remember window position and size
+- [ ] Configurable notifications
+- [ ] Clear empty and error states
+- [ ] Choose download folder on first run
+- [ ] Scheduled theme switching
+- [ ] QR code for a download link
+- [ ] Cloud drive links only where a direct download is offered
+- [ ] Optional app password (locks the interface; does not encrypt files)
+
+### Releases [11]
+- [ ] Automatic version numbers and release notes
+- [ ] Stable, beta, development channels
+- [ ] Signature-verified updates with rollback
+- [ ] Upgrades keep history
+- [ ] Portable data stays in its folder
+- [ ] Uninstall with optional data removal
+- [ ] Automated GitHub Actions release builds
+
+## L. Engineering specification
+
+### Architecture [0 design, 1-2 build]
+- [ ] `docs/ARCHITECTURE.md` written before coding
+- [ ] Batched progress events, no UI polling
+
+### Process lifecycle [2]
+- [ ] Window closed or minimized: downloads continue
+- [ ] UI restarted or view crashes: downloads not interrupted
+- [ ] Normal exit: save checkpoints, stop safely
+- [ ] Windows shutdown or restart: checkpoint, recover on next launch
+- [ ] Application crash: recover unfinished downloads
+
+### Engine [1]
+- [ ] Connection limit per host
+- [ ] Redirect chains with correct cookie and login handling
+- [ ] Offer address refresh on expired links and HTTP 401/403
+- [ ] Validate every `Content-Range`
+- [ ] Handle wrong or inconsistent content lengths
+- [ ] Detect a file changing during a segmented download
+- [ ] Verify assembled files
+- [ ] Retry policy per download
+- [ ] Connect and read timeouts
+
+### Database [2]
+- [ ] Commit a checkpoint only after file data is flushed
+- [ ] Configurable backup retention, verified backups, restore from Settings
+- [ ] Export and import settings separately from history
+
+### Browser [3]
+- [ ] Same URL already downloading: ask what to do
+- [ ] Pass POST bodies and custom headers safely
+- [ ] Disable capture per site
+- [ ] Native host compatibility check after browser updates; recover if it crashes
+- [ ] Delete stored cookies and login data once unused, and on removal
+
+### Video [4]
+- [ ] Clear messages for geo-restricted or unavailable media
+- [ ] Merge separate audio and video
+- [ ] Container and codec compatibility check
+- [ ] Resume where the source allows
+- [ ] Estimated size
+- [ ] Video history
+
+### Files [7]
+- [ ] Detect archive type by content
+- [ ] Preview before extracting
+- [ ] Keep folder structure
+- [ ] Stream large archives
+- [ ] Handle name conflicts
+- [ ] Configurable antivirus policy
+
+## Security (from milestone 1)
+- [ ] Loopback only, 256-bit token, constant-time compare, `Host` check, no permissive CORS
+- [ ] Cookies and tokens only to their own host; never logged
+- [ ] Passwords stored with Windows DPAPI
+- [ ] Path traversal blocked in names, torrents, archives; unpacked size limit
+- [ ] `Zone.Identifier` on downloads; never run a downloaded file automatically
+- [ ] Names and URLs shown as text, never HTML
+- [ ] Symlink, reparse point and decompression bomb protection
+- [ ] Secure temporary files
+- [ ] Custom commands only as configured; no shell built from names or URLs
+- [ ] `cargo audit` and `npm audit` in CI
+
+## Testing
+- [ ] Local test server (throttle, drops, no ranges, redirects, login, connection limits)
+- [ ] SHA-256 of every test download compared with the source
+- [ ] Resume after killing the app, changed file on server
+- [ ] HLS/DASH, torrents, hostile file names
+- [ ] API rejects wrong token or `Host`
+- [ ] `cargo test`, `cargo clippy`, UI tests
+- [ ] Extension end to end in Chrome and Firefox
+- [ ] GitHub Actions: build, test, release
+- [ ] Multiple downloads with different connection counts, several from one host
+- [ ] Expired cookies, HTTP 429 and 416
+- [ ] Interrupted transactions, exit while writing, corrupted and partial files
+- [ ] Windows sleep and wake; upgrade while downloads are active
+- [ ] Network interruption, low disk space, 10 GB+ files
+- [ ] Thousands of records, 24-hour stability run
+- [ ] Memory leak checks, CPU and RAM benchmarks
+- [ ] Fuzz URL parsing, HTTP responses, archive extraction
+- [ ] Browser compatibility, Windows 10 and 11, clean install, upgrade, security regressions
