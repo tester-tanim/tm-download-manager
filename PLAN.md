@@ -54,8 +54,8 @@ workspace says 1.89.
 2. `pwsh scripts/release.ps1 x.y.z` sets the version everywhere, commits and tags. Push with the
    command it prints.
 3. The Release workflow builds and signs the `.exe` and `.msi` installers and puts them, with the
-   update feed and those notes, in a draft release.
-4. Publish the draft. Installed copies are then offered that version.
+   update feed, the browser extension and those notes, in a release. It is a draft until every
+   file is there, then it is published and installed copies are offered that version.
 
 To try the update check locally: `scripts/sidecar.ps1`, then build with
 `--config src-tauri/tauri.release.conf.json` and `TAURI_SIGNING_PRIVATE_KEY` set, and point a debug

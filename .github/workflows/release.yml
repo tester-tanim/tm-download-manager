@@ -1,9 +1,9 @@
 name: Release
 
 # Pushing a tag like v0.2.0 builds the .exe and .msi installers, signs them and the update
-# manifest, and puts them in a draft release with the browser extension and the version's notes
-# from CHANGELOG.md.
-# Installed copies are offered the version once that draft is published.
+# manifest, and releases them with the browser extension and the version's notes from
+# CHANGELOG.md. The release stays a draft until everything is in it, then the last step publishes
+# it and installed copies are offered the version.
 on:
   push:
     tags: ["v*"]
@@ -80,3 +80,14 @@ jobs:
         run: >-
           gh release upload $env:TAG
           extension/build/tmdm-chromium.zip extension/build/tmdm-firefox.zip
+      - name: Publish the release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          $names = (gh release view $env:TAG --json assets | ConvertFrom-Json).assets.name
+          foreach ($need in '*.exe', '*.msi', 'latest.json', 'tmdm-chromium.zip', 'tmdm-firefox.zip') {
+            if (-not ($names -like $need)) { throw "$need is missing from the release" }
+          }
+          gh release edit $env:TAG --draft=false --latest

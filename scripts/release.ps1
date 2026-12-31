@@ -1,6 +1,6 @@
 # Prepares a release: checks that CHANGELOG.md has notes for the version, writes the version
 # everywhere it is kept, commits and tags. Pushing the tag (the command is printed at the end)
-# makes GitHub build the installers into a draft release.
+# makes GitHub build the installers and publish the release.
 #   pwsh scripts/release.ps1 0.2.0
 param([Parameter(Mandatory)][ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version)
 $ErrorActionPreference = 'Stop'
