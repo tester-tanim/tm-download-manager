@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import type {
   Activity,
+  ArchiveContents,
   BackupInfo,
   Bootstrap,
   Capture,
@@ -10,9 +11,15 @@ import type {
   Category,
   Batch,
   CoreEvent,
+  ExtractOutcome,
   Integration,
   ItemDetails,
   ItemPatch,
+  MediaInfo,
+  MediaJob,
+  MediaRequest,
+  ShrinkPlan,
+  ZipFile,
   StartMode,
   ToolStatus,
   UpdateStatus,
@@ -99,6 +106,24 @@ export const api = {
     invoke<string>("video_file_name", { pageUrl, title, choice, options }),
   videoFileExists: (pageUrl: string, saveDir: string | null, fileName: string, audio: boolean) =>
     invoke<boolean>("video_file_exists", { pageUrl, saveDir, fileName, audio }),
+  isArchive: (id: string) => invoke<boolean>("is_archive", { id }),
+  archiveContents: (id: string, password?: string) =>
+    invoke<ArchiveContents>("archive_contents", { id, password }),
+  extractArchive: (id: string, password?: string, remember = false) =>
+    invoke<ExtractOutcome>("extract_archive", { id, password, remember }),
+  openExtracted: (id: string) => invoke<void>("open_extracted", { id }),
+  zipContents: (id: string) => invoke<ZipFile[]>("zip_contents", { id }),
+  extractZipFile: (id: string, index: number, dir: string) =>
+    invoke<string>("extract_zip_file", { id, index, dir }),
+  cancelZipFile: (id: string, index: number) => invoke<void>("cancel_zip_file", { id, index }),
+  mediaInspect: (paths: string[]) => invoke<MediaInfo[]>("media_inspect", { paths }),
+  mediaPlan: (files: MediaInfo[], targetBytes: number) =>
+    invoke<ShrinkPlan[]>("media_plan", { files, targetBytes }),
+  mediaStart: (request: MediaRequest) => invoke<MediaJob[]>("media_start", { request }),
+  mediaJobs: () => invoke<MediaJob[]>("media_jobs"),
+  mediaCancel: (id: string) => invoke<void>("media_cancel", { id }),
+  mediaClear: () => invoke<MediaJob[]>("media_clear"),
+  mediaReveal: (id: string) => invoke<void>("media_reveal", { id }),
   toolStatus: () => invoke<ToolStatus>("tool_status"),
   ensureTools: () => invoke<ToolStatus>("ensure_tools"),
   updateYtdlp: () => invoke<unknown>("update_ytdlp"),
@@ -114,6 +139,13 @@ export const onCoreEvent = (handler: (event: CoreEvent) => void) =>
 
 export async function pickFolder(current?: string): Promise<string | null> {
   const picked = await open({ directory: true, defaultPath: current });
+  return typeof picked === "string" ? picked : null;
+}
+
+export const pickFiles = async (): Promise<string[]> => (await open({ multiple: true })) ?? [];
+
+export async function pickProgram(): Promise<string | null> {
+  const picked = await open({ filters: [{ name: "Programs", extensions: ["exe"] }] });
   return typeof picked === "string" ? picked : null;
 }
 

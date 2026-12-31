@@ -514,6 +514,10 @@ impl Core {
             let mut s = st.settings.clone();
             s.apply_patch(patch).context("invalid settings")?;
             require_full_path(&s.downloads.default_dir)?;
+            // Types that never open have no place in the list.
+            s.downloads.open_types.retain(|t| {
+                !crate::settings::never_opens(&format!("x.{}", t.trim().trim_start_matches('.')))
+            });
             // A rule still being filled in (no site yet) does nothing.
             for rule in s
                 .downloads
@@ -1562,9 +1566,38 @@ impl Core {
                         break;
                     }
                 }
+                let mut unscanned = None;
                 let error = match &scan {
                     crate::antivirus::ScanResult::Infected { detail } => {
-                        Some(format!("Antivirus: threat detected\n{detail}"))
+                        tracing::warn!("antivirus: threat in {}: {detail}", path.display());
+                        // A torrent's files stay: some of them may be other downloads'.
+                        let removed = av.on_threat == crate::settings::OnThreat::Delete
+                            && flat.is_none()
+                            && match tokio::fs::remove_file(&path).await {
+                                Ok(()) => true,
+                                Err(e) => {
+                                    tracing::warn!("couldn't delete it: {e}");
+                                    false
+                                }
+                            };
+                        Some(format!(
+                            "Antivirus: threat detected{}\n{detail}",
+                            if removed {
+                                ", the file was deleted"
+                            } else {
+                                ""
+                            }
+                        ))
+                    }
+                    crate::antivirus::ScanResult::Error { detail } => {
+                        tracing::warn!("antivirus: {} wasn't scanned: {detail}", path.display());
+                        let text = format!("Antivirus: the file could not be scanned\n{detail}");
+                        if av.block_unscanned {
+                            Some(text)
+                        } else {
+                            unscanned = Some(text);
+                            None
+                        }
                     }
                     _ => None,
                 };
@@ -1592,7 +1625,7 @@ impl Core {
                         i.error = Some(e.clone());
                     } else {
                         i.status = Status::Completed;
-                        i.error = None;
+                        i.error = unscanned.clone();
                         // Browser cookies and passwords were only needed to fetch the file.
                         forget_credentials(i);
                         #[cfg(unix)]
@@ -1639,7 +1672,10 @@ impl Core {
                         }
                         self.emit(CoreEvent::Completed(item.clone()));
                         // Extract it, open it (Settings › Downloads, #339, #391).
-                        self.after_completion(&item);
+                        // Not when the scan the user asked for didn't happen.
+                        if unscanned.is_none() {
+                            self.after_completion(&item);
+                        }
                     } else {
                         self.emit(CoreEvent::Failed(item));
                     }
@@ -1912,7 +1948,9 @@ impl Core {
     }
 
     pub fn export_settings(&self) -> Result<String> {
-        Ok(serde_json::to_string_pretty(&self.settings())?)
+        Ok(serde_json::to_string_pretty(
+            &self.settings().without_secrets(),
+        )?)
     }
 
     /// Settings from an exported file. A file can come from anyone, so it doesn't choose which
@@ -1928,6 +1966,16 @@ impl Core {
         s.antivirus.args = current.antivirus.args;
         if s.antivirus.kind == crate::settings::AntivirusKind::Custom {
             s.antivirus.kind = current.antivirus.kind;
+        }
+        // Exported files have no passwords: the ones here stay.
+        if s.proxy.password.is_empty() {
+            s.proxy.password = current.proxy.password;
+        }
+        if s.send.pin.is_empty() {
+            s.send.pin = current.send.pin;
+        }
+        if s.archives.passwords.is_empty() {
+            s.archives.passwords = current.archives.passwords;
         }
         s.video.ytdlp_path = current.video.ytdlp_path;
         s.video.ffmpeg_path = current.video.ffmpeg_path;

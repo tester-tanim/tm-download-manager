@@ -5,6 +5,7 @@ import { formatBytes, formatDate, formatSpeed } from "../lib/format.ts";
 import { isRunning } from "../lib/list.ts";
 import { useStore } from "../lib/store.ts";
 import type { Activity, Item, ItemDetails, Segment } from "../lib/types.ts";
+import { archiveText } from "./Archive.tsx";
 
 type Tab = "general" | "connections" | "activity";
 
@@ -71,6 +72,7 @@ export function SpeedGraph({ samples }: { samples: number[] }) {
 export function General({ item }: { item: Item }) {
   const resume =
     item.resumable === null ? t("details.resumeUnknown") : item.resumable ? t("details.resumeYes") : t("details.resumeNo");
+  const note = item.status === "completed" ? item.request?.archive : undefined;
   const rows: [string, string | null][] = [
     [t("details.address"), item.url],
     [t("details.savedTo"), `${item.saveDir}\\${item.fileName}`],
@@ -79,6 +81,7 @@ export function General({ item }: { item: Item }) {
     [t("details.added"), formatDate(item.addedAt)],
     [t("details.finished"), item.finishedAt ? formatDate(item.finishedAt) : null],
     [t("details.checksum"), item.checksum],
+    [t("details.archive"), note ? [archiveText(note), note.folder ?? note.detail].filter(Boolean).join(" · ") : null],
     [t("details.error"), item.error],
   ];
   return (

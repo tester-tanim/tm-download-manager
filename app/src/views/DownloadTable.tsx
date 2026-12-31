@@ -6,6 +6,7 @@ import { formatBytes, formatDate, formatDuration, formatSpeed, fractionOf } from
 import { select, type SortKey } from "../lib/list.ts";
 import { useStore } from "../lib/store.ts";
 import type { Item } from "../lib/types.ts";
+import { archiveText } from "./Archive.tsx";
 import { CategoryIcon } from "./common.tsx";
 
 const COLUMNS: Exclude<SortKey, "priority">[] = ["fileName", "size", "status", "speed", "eta", "addedAt"];
@@ -38,10 +39,15 @@ const Row = memo(function Row({
   const category = useStore((s) => s.categories.find((c) => c.id === item.category));
   const share = fractionOf(item.downloaded, item.size, progress?.fraction);
   const percent = item.status === "completed" ? 100 : share === null ? null : Math.floor(share * 100);
+  const note = item.request?.archive;
   const detail =
     item.status === "failed" && item.error
       ? item.error
-      : (progress?.detail ?? `${t(`status.${item.status}`)}${percent === null ? "" : ` · ${percent}%`}`);
+      : item.status === "completed" && note
+        ? archiveText(note)
+        : item.status === "completed" && item.error
+          ? t("after.unscanned")
+          : (progress?.detail ?? `${t(`status.${item.status}`)}${percent === null ? "" : ` · ${percent}%`}`);
   return (
     <div
       role="row"

@@ -1940,6 +1940,92 @@ async fn archives_extract_and_are_deleted_only_when_everything_came_out() {
     }
 }
 
+/// `findstr` stands in for a scanner: 0 (clean) when it finds the text, 1 (a threat) when not.
+#[cfg(windows)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_antivirus_policy_decides_what_happens() {
+    let server = TestServer::start(ServerConfig::default()).await.unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+    let core = core_in(tmp.path()).await;
+    let policy = |program: &str, args: &str, on_threat: &str, block: bool| {
+        core.update_settings(&serde_json::json!({
+            "antivirus": {"enabled": true, "kind": "custom", "args": args,
+                "command": format!(r"C:\Windows\System32\{program}.exe"),
+                "onThreat": on_threat, "blockUnscanned": block},
+            "downloads": {"openWhenFinished": true, "openTypes": ["pdf"]},
+        }))
+        .unwrap();
+    };
+    // The file name has what a shell would run.
+    let download = async |name: &str| {
+        let mut rx = core.subscribe();
+        let id = core
+            .add_items(
+                vec![NewItem {
+                    url: server.url("/file/x.pdf?size=3000&seed=4"),
+                    file_name: Some(name.into()),
+                    ..Default::default()
+                }],
+                StartMode::Now,
+            )
+            .unwrap()[0]
+            .id
+            .clone();
+        let item = wait_event(&mut rx, 30, |e| match e {
+            CoreEvent::Completed(i) | CoreEvent::Failed(i) if i.id == id => Some(i.clone()),
+            _ => None,
+        })
+        .await;
+        let mut opened = false;
+        while let Ok(Ok(e)) = tokio::time::timeout(Duration::from_millis(300), rx.recv()).await {
+            opened |= matches!(e, CoreEvent::OpenFile { .. });
+        }
+        (item, opened)
+    };
+
+    policy("findstr", "/r \".\"", "keep", true);
+    let (item, opened) = download("clean & calc.pdf").await;
+    assert_eq!((item.status, &item.error), (Status::Completed, &None));
+    assert!(opened);
+
+    policy("findstr", "never-in-there", "keep", false);
+    let (item, opened) = download("kept.pdf").await;
+    assert_eq!(item.status, Status::Failed);
+    assert!(item.path().is_file() && !opened);
+
+    policy("findstr", "never-in-there", "delete", false);
+    let (item, opened) = download("deleted.pdf").await;
+    assert_eq!(item.status, Status::Failed);
+    assert!(item.error.unwrap().contains("the file was deleted"));
+    assert!(!tmp.path().join("dl").join("deleted.pdf").exists() && !opened);
+
+    // A scan that fails: finished with a warning and not opened, or failed.
+    policy("no-such-scanner", "", "delete", false);
+    let (item, opened) = download("warned.pdf").await;
+    assert_eq!(item.status, Status::Completed);
+    assert!(item.error.is_some() && !opened);
+    policy("no-such-scanner", "", "delete", true);
+    let (item, _) = download("blocked.pdf").await;
+    assert_eq!(item.status, Status::Failed);
+    assert!(item.path().is_file());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn exported_settings_have_no_passwords_and_importing_keeps_them() {
+    let tmp = tempfile::tempdir().unwrap();
+    let core = core_in(tmp.path()).await;
+    core.update_settings(&serde_json::json!({
+        "archives": {"passwords": ["letmein"]},
+        "proxy": {"password": "hunter2"},
+    }))
+    .unwrap();
+    let text = core.export_settings().unwrap();
+    assert!(!text.contains("letmein") && !text.contains("hunter2"));
+    let s = core.import_settings(&text).unwrap();
+    assert_eq!(s.archives.passwords, ["letmein"]);
+    assert_eq!(s.proxy.password, "hunter2");
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn finished_files_open_only_when_asked_and_never_programs() {
     let server = TestServer::start(ServerConfig::default()).await.unwrap();

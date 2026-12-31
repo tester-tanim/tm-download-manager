@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { t, type Key } from "../i18n/index.ts";
-import { api, onCoreEvent, pickFolder, pickJsonToOpen, pickJsonToSave, pickListToOpen, pickListToSave } from "../lib/api.ts";
+import { api, onCoreEvent, pickFolder, pickProgram, pickJsonToOpen, pickJsonToSave, pickListToOpen, pickListToSave } from "../lib/api.ts";
 import { formatBytes, formatDate } from "../lib/format.ts";
 import { run, useStore } from "../lib/store.ts";
 import type {
@@ -18,7 +18,7 @@ import type {
 import { Check, Dialog, Field } from "./common.tsx";
 import { UpdatePanel } from "./Update.tsx";
 
-type Page = "general" | "downloads" | "network" | "browsers" | "video" | "data";
+type Page = "general" | "downloads" | "after" | "network" | "browsers" | "video" | "data";
 
 /** Text and number boxes save when they lose focus, so half-typed values are never applied. */
 function Text({
@@ -133,6 +133,91 @@ function Downloads({ s }: { s: Settings }) {
       <Check label={t("settings.serverTime")} checked={d.useServerTimestamp} onChange={(v) => save("downloads", { useServerTimestamp: v })} />
       <Check label={t("settings.motw")} checked={d.markOfTheWeb} onChange={(v) => save("downloads", { markOfTheWeb: v })} />
       <SiteFolders rules={d.siteFolders} />
+    </>
+  );
+}
+
+/** Extracting, opening and scanning finished files. */
+function After({ s }: { s: Settings }) {
+  const a = s.archives;
+  const d = s.downloads;
+  const v = s.antivirus;
+  const [password, setPassword] = useState("");
+  const [shown, setShown] = useState(false);
+  const add = () => {
+    if (password && !a.passwords.includes(password)) save("archives", { passwords: [...a.passwords, password] });
+    setPassword("");
+  };
+  return (
+    <>
+      <div className="form-group">
+        <strong>{t("after.archives")}</strong>
+        <Check label={t("after.extract")} checked={a.autoExtract} onChange={(on) => save("archives", { autoExtract: on })} />
+        <Check label={t("after.delete")} checked={a.deleteAfter} onChange={(on) => save("archives", { deleteAfter: on })} />
+        <span className="note">{t("after.passwords")}</span>
+        {a.passwords.map((p, index) => (
+          <div className="inline" key={p}>
+            <span className="grow break">{shown ? p : "••••••••"}</span>
+            <button type="button" className="button quiet"
+              onClick={() => save("archives", { passwords: a.passwords.filter((_, i) => i !== index) })}>
+              {t("common.remove")}
+            </button>
+          </div>
+        ))}
+        <div className="inline">
+          <input type={shown ? "text" : "password"} autoComplete="off" value={password} aria-label={t("archive.password")}
+            onChange={(e) => setPassword(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} />
+          <button type="button" className="button" disabled={!password} onClick={add}>
+            {t("after.addPassword")}
+          </button>
+        </div>
+        <Check label={t("after.showPasswords")} checked={shown} onChange={setShown} />
+      </div>
+      <div className="form-group">
+        <strong>{t("after.open")}</strong>
+        <Check label={t("after.openOn")} checked={d.openWhenFinished} onChange={(on) => save("downloads", { openWhenFinished: on })} />
+        <Text label={t("after.openTypes")} value={d.openTypes.join(" ")} onSave={(x) => save("downloads", { openTypes: words(x) })} />
+        <span className="note">{t("after.openNote")}</span>
+      </div>
+      <div className="form-group">
+        <strong>{t("after.antivirus")}</strong>
+        <Check label={t("after.scan")} checked={v.enabled} onChange={(on) => save("antivirus", { enabled: on })} />
+        {v.enabled && (
+          <>
+            <Field label={t("after.scanner")}>
+              <select value={v.kind} onChange={(e) => save("antivirus", { kind: e.target.value as typeof v.kind })}>
+                {(["auto", "defender", "clamav", "custom"] as const).map((k) => (
+                  <option key={k} value={k}>
+                    {t(`after.${k}` as const)}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            {v.kind === "custom" && (
+              <>
+                <Field label={t("after.program")}>
+                  <div className="inline">
+                    <input readOnly value={v.command} />
+                    <button type="button" className="button" onClick={() => void pickProgram().then((x) => x && save("antivirus", { command: x }))}>
+                      {t("capture.browse")}
+                    </button>
+                  </div>
+                </Field>
+                <Text label={t("after.args")} value={v.args} onSave={(x) => save("antivirus", { args: x })} />
+                <span className="note">{t("after.customNote")}</span>
+              </>
+            )}
+            <Text label={t("after.scanTypes")} value={v.extensions.join(" ")} onSave={(x) => save("antivirus", { extensions: words(x) })} />
+            <Field label={t("after.onThreat")}>
+              <select value={v.onThreat} onChange={(e) => save("antivirus", { onThreat: e.target.value as "keep" | "delete" })}>
+                <option value="keep">{t("after.keep")}</option>
+                <option value="delete">{t("after.deleteFile")}</option>
+              </select>
+            </Field>
+            <Check label={t("after.block")} checked={v.blockUnscanned} onChange={(on) => save("antivirus", { blockUnscanned: on })} />
+          </>
+        )}
+      </div>
     </>
   );
 }
@@ -548,7 +633,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
       <div className="form">
         <h1>{t("settings.title")}</h1>
         <div className="tabs" role="tablist">
-          {(["general", "downloads", "network", "browsers", "video", "data"] as const).map((p) => (
+          {(["general", "downloads", "after", "network", "browsers", "video", "data"] as const).map((p) => (
             <button key={p} role="tab" aria-selected={page === p} onClick={() => setPage(p)}>
               {t(`settings.${p}` as const)}
             </button>
@@ -557,6 +642,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
         <div className="form" style={{ padding: 0, maxHeight: "55vh", overflow: "auto" }}>
           {page === "general" && <General s={settings} />}
           {page === "downloads" && <Downloads s={settings} />}
+          {page === "after" && <After s={settings} />}
           {page === "network" && <Network s={settings} />}
           {page === "browsers" && <Browsers s={settings} />}
           {page === "video" && <Video s={settings} />}

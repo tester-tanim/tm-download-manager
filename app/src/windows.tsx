@@ -1,6 +1,6 @@
 // The secondary windows: "Download file", download details and "Download complete".
 
-import { getCurrentWindow } from "@tauri-apps/api/window";
+import { getCurrentWindow, LogicalSize } from "@tauri-apps/api/window";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { t } from "./i18n/index.ts";
@@ -8,6 +8,7 @@ import { api, pickFolder } from "./lib/api.ts";
 import { formatBytes } from "./lib/format.ts";
 import { run, useStore } from "./lib/store.ts";
 import type { Batch, Capture, Conflict, StartMode } from "./lib/types.ts";
+import { Extract, ZipPeek } from "./views/Archive.tsx";
 import { Check, Field } from "./views/common.tsx";
 import { Connections, General, useDetails } from "./views/Details.tsx";
 
@@ -22,6 +23,9 @@ export function CaptureWindow({ id }: { id: string }) {
   const [queueId, setQueueId] = useState("main");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [open, setOpen] = useState<boolean | null>(null);
+  const [inside, setInside] = useState(false);
+  const downloads = useStore((s) => s.settings?.downloads);
   const categories = useStore((s) => s.categories);
   const queues = useStore((s) => s.queues);
   const error = useStore((s) => s.error);
@@ -41,6 +45,9 @@ export function CaptureWindow({ id }: { id: string }) {
   const name = fileName ?? capture.fileName;
   const folder = saveDir ?? capture.saveDir;
   const picked = category ?? capture.category;
+  const opensType = Boolean(
+    downloads?.openWhenFinished && downloads.openTypes.some((x) => name.toLowerCase().endsWith(`.${x.replace(/^\./, "").toLowerCase()}`)),
+  );
 
   const confirm = async (mode: StartMode) => {
     try {
@@ -51,6 +58,7 @@ export function CaptureWindow({ id }: { id: string }) {
         category: picked,
         mode,
         conflict: capture.exists ? conflict : undefined,
+        ...(open === null ? {} : { openWhenFinished: open }),
         ...(username ? { username, password } : {}),
       });
       close();
@@ -107,6 +115,23 @@ export function CaptureWindow({ id }: { id: string }) {
         <span className={capture.resumable ? "note" : "warning"}>
           {capture.resumable ? t("capture.resumable") : t("capture.notResumable")}
         </span>
+      )}
+      <Check label={t("capture.openWhenFinished")} checked={open ?? opensType} onChange={setOpen} />
+      {capture.kind === "http" && /\.(zip|cbz|epub)$/i.test(name) && !capture.probing && !capture.probeError && (
+        <>
+          {!inside && (
+            <div className="inline">
+              <button type="button" className="button"
+                onClick={() => {
+                  setInside(true);
+                  void getCurrentWindow().setSize(new LogicalSize(600, 620));
+                }}>
+                {t("zip.inside")}
+              </button>
+            </div>
+          )}
+          {inside && <ZipPeek id={id} folder={folder} />}
+        </>
       )}
       {capture.probeError && <span className="error">{capture.probeError}</span>}
       {capture.kind === "http" && capture.mime?.startsWith("text/html") && (
@@ -195,6 +220,8 @@ export function DetailsWindow({ id }: { id: string }) {
 
 export function CompleteWindow({ id }: { id: string }) {
   const item = useStore((s) => s.items.get(id));
+  const [archive, setArchive] = useState(false);
+  useEffect(() => void api.isArchive(id).then(setArchive), [id]);
   if (!item) return null;
   return (
     <div className="window form">
@@ -203,6 +230,8 @@ export function CompleteWindow({ id }: { id: string }) {
       <span className="note">
         {formatBytes(item.size ?? item.downloaded)} · {item.saveDir}
       </span>
+      {item.error && <span className="warning">{item.error}</span>}
+      {archive && <Extract item={item} />}
       <div className="actions">
         <button className="button start" onClick={close}>
           {t("done.close")}

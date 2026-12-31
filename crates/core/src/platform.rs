@@ -57,6 +57,26 @@ pub fn available_space(path: &Path) -> Option<u64> {
     }
 }
 
+/// How many names (hard links) the file at `path` has. The path itself is not followed.
+#[cfg(windows)]
+pub(crate) fn link_count(path: &Path) -> std::io::Result<u32> {
+    use std::os::windows::{fs::OpenOptionsExt, io::AsRawHandle};
+    use windows_sys::Win32::Storage::FileSystem::{
+        BY_HANDLE_FILE_INFORMATION, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
+        GetFileInformationByHandle,
+    };
+    let file = std::fs::OpenOptions::new()
+        .access_mode(0)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+        .open(path)?;
+    let mut info = BY_HANDLE_FILE_INFORMATION::default();
+    // SAFETY: `file` is open for the length of the call, which only fills `info`.
+    if unsafe { GetFileInformationByHandle(file.as_raw_handle(), &mut info) } == 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(info.nNumberOfLinks)
+}
+
 /// Run a user-supplied command line through the system shell (detached).
 pub fn run_shell(command_line: &str) -> PResult<()> {
     #[cfg(windows)]

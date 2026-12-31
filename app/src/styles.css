@@ -550,6 +550,14 @@ dialog::backdrop {
   min-height: 0;
   overflow: auto;
 }
+.pick-scroll.boxed {
+  flex: none;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.pick-row .button {
+  padding: 1px 8px;
+}
 .pick-row {
   position: absolute;
   inset-inline: 0;

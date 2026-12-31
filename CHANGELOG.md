@@ -9,6 +9,15 @@ One `## x.y.z` section for each release, with `### What's new` and `### Fixed`. 
 - FTP and FTPS downloads go through your HTTP or SOCKS5 proxy (the system proxy isn't used for FTP).
 - FTPS servers that encrypt from the start (port 990) work, and are found without typing the port.
 - FTP over IPv6.
+- Archives: extract ZIP, RAR, 7z and TAR files by themselves or from the menu, with a list of
+  passwords to try and an option to delete the archive afterwards. "What's inside" shows the files
+  first. Archives are known by their content, whatever their name is.
+- Look inside a ZIP before downloading it, and download only the files you want.
+- "Convert and pack": change pictures, music and videos to another format, make a file smaller
+  than a size you choose, or pack files into a ZIP.
+- Open finished files of the types you choose. Programs and scripts never open by themselves.
+- Antivirus: scan finished files with Windows Defender, ClamAV or your own program, and choose what
+  happens to a file with a threat or one that couldn't be scanned.
 - The clipboard monitor notices `ftps://` links.
 - The browser extension comes with each release: `tmdm-chromium.zip` (Chrome, Edge, Brave) and
   `tmdm-firefox.zip`. Unpack it, open the browser's extensions page, turn on Developer mode,
@@ -19,6 +28,7 @@ One `## x.y.z` section for each release, with `### What's new` and `### Fixed`. 
 - FTP servers that can't resume a file, or don't tell its size, no longer make the download fail.
 - An FTP server that stops answering no longer holds a download forever.
 - An FTP file cut short by the server is fetched again instead of being taken as complete.
+- Exported settings no longer contain passwords. Importing settings keeps the ones on this computer.
 - A user name and password inside an address are stored encrypted and no longer shown with it.
 
 ## 0.2.0

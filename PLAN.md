@@ -36,8 +36,8 @@ Milestones 0 to 3 are the usable download manager. Later ones start only after t
 
 ## Next step
 
-Milestone 7 (after download, E). Milestone 6 was FTP only: torrents are skipped at the owner's
-request. The items under "Not verified yet" below still need checking before a release. In-app
+Milestone 8 (AI agents and the command line). Milestone 7 (after download, E) is built and
+tested. Milestone 6 was FTP only: torrents are skipped at the owner's request. The items under "Not verified yet" below still need checking before a release. In-app
 updates (J) are built, but installing one is still to be tried (see "Not verified yet (updates)").
 
 The icons come from `app/src-tauri/icons/source*.svg`; `node scripts/icons.mjs` rebuilds them.
@@ -112,6 +112,14 @@ Limits:
 - IPv6 servers, and a real HTTP or SOCKS5 proxy (both proxy kinds were tested with small ones
   written for the tests).
 - Servers that insist on TLS session reuse for data connections.
+
+## Not verified yet (after download)
+
+- A real threat found by Windows Defender: its clean and failed answers were seen, a threat was
+  tried with a stand-in program. ClamAV isn't installed here.
+- A RAR with hard links inside (the check for them is tested, no such archive was at hand).
+- The file pickers for adding files and choosing the scanner program.
+- HEIC and AVIF photos.
 
 ## Not verified yet (organising)
 

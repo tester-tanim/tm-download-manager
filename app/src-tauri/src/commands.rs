@@ -7,9 +7,10 @@ use tauri_plugin_opener::OpenerExt;
 use tm_core::events::{BatchInfo, CaptureInfo, CaptureSource, VideoCapture};
 use tm_core::grabber::GrabberConfig;
 use tm_core::manager::{
-    BatchDecision, Bootstrap, CaptureDecision, Core, ItemDetails, ItemPatch, LinkCheck, NewItem,
-    StartMode, VideoDecision,
+    BatchDecision, Bootstrap, CaptureDecision, Core, ExtractOutcome, ItemDetails, ItemPatch,
+    LinkCheck, NewItem, StartMode, VideoDecision, ZipFile,
 };
+use tm_core::media::{MediaInfo, MediaJob, MediaRequest, ShrinkPlan};
 use tm_core::model::{
     Activity, Category, DownloadItem, GrabberProject, PendingAction, Queue, Status,
 };
@@ -511,6 +512,157 @@ pub async fn video_file_exists(
     audio: bool,
 ) -> Cmd<bool> {
     Ok(core.video_file_exists(&page_url, save_dir, &file_name, audio))
+}
+
+#[tauri::command]
+pub async fn is_archive(core: State<'_, Core>, id: String) -> Cmd<bool> {
+    Ok(core.is_finished_archive(&id))
+}
+
+/// A listing, or why there is none.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ArchiveContents {
+    listing: Option<tm_core::archive::Listing>,
+    reason: Option<&'static str>,
+    detail: Option<String>,
+}
+
+#[tauri::command]
+pub async fn archive_contents(
+    core: State<'_, Core>,
+    id: String,
+    password: Option<String>,
+) -> Cmd<ArchiveContents> {
+    Ok(
+        match core.archive_contents(&id, password).await.map_err(err)? {
+            Ok(listing) => ArchiveContents {
+                listing: Some(listing),
+                reason: None,
+                detail: None,
+            },
+            Err(e) => ArchiveContents {
+                listing: None,
+                reason: Some(e.reason()),
+                detail: Some(e.to_string()),
+            },
+        },
+    )
+}
+
+#[tauri::command]
+pub async fn extract_archive(
+    core: State<'_, Core>,
+    id: String,
+    password: Option<String>,
+    remember: bool,
+) -> Cmd<ExtractOutcome> {
+    core.extract_item(&id, password, remember)
+        .await
+        .map_err(err)
+}
+
+/// Shows the folder an archive of the list was extracted into.
+#[tauri::command]
+pub async fn open_extracted(app: AppHandle, core: State<'_, Core>, id: String) -> Cmd {
+    let folder = core
+        .item(&id)
+        .as_ref()
+        .and_then(tm_core::manager::archive_note)
+        .and_then(|n| n.folder)
+        .filter(|f| f.is_dir())
+        .ok_or("The folder is no longer there")?;
+    app.opener()
+        .open_path(folder.to_string_lossy(), None::<&str>)
+        .map_err(err)
+}
+
+/// The files in the ZIP a Download file window is about to download.
+#[tauri::command]
+pub async fn zip_contents(core: State<'_, Core>, id: String) -> Cmd<Vec<ZipFile>> {
+    core.zip_contents(&id).await.map_err(err)
+}
+
+/// Downloads one file of it. Its progress comes as "zipProgress" events.
+#[tauri::command]
+pub async fn extract_zip_file(
+    core: State<'_, Core>,
+    id: String,
+    index: u32,
+    dir: PathBuf,
+) -> Cmd<PathBuf> {
+    if !dir.is_absolute() {
+        return Err("Choose a folder to save to".into());
+    }
+    core.extract_zip_file(&id, index, &dir).await.map_err(err)
+}
+
+#[tauri::command]
+pub async fn cancel_zip_file(core: State<'_, Core>, id: String, index: u32) -> Cmd {
+    core.cancel_zip_file(&id, index);
+    Ok(())
+}
+
+/// ffmpeg reads names like `concat:…` as instructions: only full paths of files that exist.
+fn local_files(paths: &[PathBuf]) -> Cmd {
+    match paths.iter().find(|p| !p.is_absolute() || !p.exists()) {
+        Some(p) => Err(format!("Not found: {}", p.display())),
+        None => Ok(()),
+    }
+}
+
+#[tauri::command]
+pub async fn media_inspect(core: State<'_, Core>, paths: Vec<PathBuf>) -> Cmd<Vec<MediaInfo>> {
+    local_files(&paths)?;
+    Ok(core.media_inspect(paths).await)
+}
+
+#[tauri::command]
+pub async fn media_plan(
+    core: State<'_, Core>,
+    files: Vec<MediaInfo>,
+    target_bytes: u64,
+) -> Cmd<Vec<ShrinkPlan>> {
+    Ok(core.media_plan(&files, target_bytes))
+}
+
+#[tauri::command]
+pub async fn media_start(core: State<'_, Core>, request: MediaRequest) -> Cmd<Vec<MediaJob>> {
+    local_files(match &request {
+        MediaRequest::Convert { paths, .. }
+        | MediaRequest::Shrink { paths, .. }
+        | MediaRequest::Zip { paths } => paths,
+    })?;
+    core.media_start(request).map_err(err)
+}
+
+#[tauri::command]
+pub async fn media_jobs(core: State<'_, Core>) -> Cmd<Vec<MediaJob>> {
+    Ok(core.media_jobs())
+}
+
+#[tauri::command]
+pub async fn media_cancel(core: State<'_, Core>, id: String) -> Cmd {
+    core.media_cancel(&id);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn media_clear(core: State<'_, Core>) -> Cmd<Vec<MediaJob>> {
+    Ok(core.media_clear())
+}
+
+/// Shows the result of a finished job in its folder.
+#[tauri::command]
+pub async fn media_reveal(app: AppHandle, core: State<'_, Core>, id: String) -> Cmd {
+    let path = core
+        .media_jobs()
+        .into_iter()
+        .find(|j| j.id == id)
+        .and_then(|j| j.output)
+        .filter(|p| p.exists())
+        .ok_or("The file is no longer there")?;
+    app.opener().reveal_item_in_dir(path).map_err(err)
 }
 
 /// Which video tools (yt-dlp, ffmpeg, ffprobe, Deno) are there, and their versions.

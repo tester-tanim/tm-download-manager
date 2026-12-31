@@ -11,6 +11,7 @@ import {
   Play,
   Plus,
   Settings2,
+  Shrink,
   Trash2,
   XCircle,
 } from "lucide-react";
@@ -31,11 +32,12 @@ const FIXED: { kind: Exclude<Section["kind"], "category" | "queue">; label: Key;
   { kind: "trash", label: "side.trash", icon: <Trash2 size={16} /> },
 ];
 
-export type Tool = "batch" | "grabber" | "statistics";
+export type Tool = "batch" | "grabber" | "media" | "statistics";
 
 const TOOLS: { tool: Tool; label: Key; icon: ReactNode }[] = [
   { tool: "batch", label: "tools.batch", icon: <Files size={16} /> },
   { tool: "grabber", label: "tools.grabber", icon: <Globe size={16} /> },
+  { tool: "media", label: "tools.media", icon: <Shrink size={16} /> },
   { tool: "statistics", label: "tools.statistics", icon: <ChartColumn size={16} /> },
 ];
 

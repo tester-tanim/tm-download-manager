@@ -172,6 +172,14 @@ impl Settings {
         Ok(s)
     }
 
+    /// Without passwords and PINs, for a file the user keeps or shares.
+    pub fn without_secrets(&self) -> Settings {
+        let mut s = self.clone();
+        s.map_secrets(|_| String::new());
+        s.archives.passwords.clear();
+        s
+    }
+
     fn map_secrets(&mut self, f: fn(&str) -> String) {
         self.proxy.password = f(&self.proxy.password);
         self.send.pin = f(&self.send.pin);
@@ -866,6 +874,19 @@ pub struct Antivirus {
     pub args: String,
     /// Only scan these extensions (empty = all files).
     pub extensions: Vec<String>,
+    /// What happens to a file with a threat in it.
+    pub on_threat: OnThreat,
+    /// A file that couldn't be scanned counts as failed, instead of finishing with a warning.
+    pub block_unscanned: bool,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum OnThreat {
+    /// It stays where it is; the download counts as failed and doesn't open.
+    #[default]
+    Keep,
+    Delete,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]

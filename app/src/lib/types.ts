@@ -38,6 +38,81 @@ export interface Item {
   trashed: boolean;
   position: number;
   priority: number;
+  request?: { archive?: ArchiveNote };
+}
+
+export type ArchiveState = "extracting" | "extracted" | "needsPassword" | "waiting" | "failed";
+
+/** What became of a finished archive's extraction. */
+export interface ArchiveNote {
+  state: ArchiveState;
+  folder?: string;
+  reason?: string;
+  detail?: string;
+  skipped: number;
+  deleted: boolean;
+}
+
+export interface ArchiveContents {
+  listing: {
+    entries: { path: string; size: number; folder: boolean; encrypted: boolean; skipped: boolean }[];
+    files: number;
+    skipped: number;
+    size: number;
+  } | null;
+  reason: string | null;
+  detail: string | null;
+}
+
+export interface ExtractOutcome {
+  folder: string | null;
+  reason: string | null;
+  detail: string | null;
+  skipped: number;
+}
+
+/** A file of a ZIP that isn't downloaded yet. */
+export interface ZipFile {
+  index: number;
+  path: string;
+  size: number;
+  encrypted: boolean;
+  extractable: boolean;
+}
+
+export type MediaTarget = "mp3" | "m4a" | "wav" | "flac" | "ogg" | "jpg" | "png" | "webp" | "mp4" | "webm" | "gif";
+
+export interface MediaInfo {
+  path: string;
+  name: string;
+  size: number;
+  kind: "image" | "audio" | "video" | "other";
+  targets: MediaTarget[];
+  problem: string | null;
+  [other: string]: unknown;
+}
+
+export interface ShrinkPlan {
+  verdict: "ok" | "alreadySmall" | "tooLong" | "unknown";
+  grade: "low" | "ok" | "good" | null;
+  estSize: number | null;
+}
+
+export type MediaRequest =
+  | { op: "convert"; paths: string[]; target: MediaTarget; quality: "standard" | "high" }
+  | { op: "shrink"; paths: string[]; targetBytes: number; label: string }
+  | { op: "zip"; paths: string[] };
+
+export interface MediaJob {
+  id: string;
+  name: string;
+  output: string | null;
+  state: "queued" | "preparing" | "running" | "done" | "failed" | "cancelled";
+  progress: number | null;
+  problem: string | null;
+  detail: string | null;
+  before: number;
+  after: number | null;
 }
 
 export interface Progress {
@@ -273,6 +348,16 @@ export interface Settings {
     backupKeep: number;
   };
   appearance: { theme: Theme };
+  archives: { autoExtract: boolean; deleteAfter: boolean; passwords: string[] };
+  antivirus: {
+    enabled: boolean;
+    kind: "auto" | "defender" | "clamav" | "custom";
+    command: string;
+    args: string;
+    extensions: string[];
+    onThreat: "keep" | "delete";
+    blockUnscanned: boolean;
+  };
   downloads: {
     defaultDir: string;
     useCategoryFolders: boolean;
@@ -286,6 +371,8 @@ export interface Settings {
     useServerTimestamp: boolean;
     markOfTheWeb: boolean;
     verifyChecksums: boolean;
+    openWhenFinished: boolean;
+    openTypes: string[];
     siteFolders: SiteFolder[];
   };
   connection: {
@@ -372,6 +459,7 @@ export interface CaptureDecision {
   username?: string;
   password?: string;
   conflict?: Conflict;
+  openWhenFinished?: boolean;
 }
 
 export type ItemPatch = Partial<{
@@ -498,6 +586,8 @@ export type CoreEvent =
   | { type: "completed"; payload: Item }
   | { type: "failed"; payload: Item }
   | { type: "toolsProgress"; payload: ToolProgress }
+  | { type: "mediaJob"; payload: MediaJob }
+  | { type: "zipProgress"; payload: { captureId: string; index: number; done: number; total: number } }
   | { type: "notify"; payload: { title: string; body: string } }
   | { type: "grabber"; payload: { projectId: string; event: GrabberEvent } }
   | { type: "postActionPending"; payload: PendingAction }

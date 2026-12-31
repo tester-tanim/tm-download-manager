@@ -73,14 +73,14 @@ Skipped at your request (2026-12-27).
 - [x] Export and import of list and settings [5]
 
 ## E. After download and tools [7]
-- [ ] Extract ZIP, RAR, 7z
-- [ ] Password list, delete archive option
-- [ ] Look inside a ZIP and download one file
-- [ ] Convert pictures, music, video
-- [ ] Make a file smaller to a target size
-- [ ] Pack into ZIP
-- [ ] Open when finished (never programs or scripts)
-- [ ] Antivirus scan: Defender or custom command
+- [x] Extract ZIP, RAR, 7z
+- [x] Password list, delete archive option
+- [x] Look inside a ZIP and download one file
+- [x] Convert pictures, music, video
+- [x] Make a file smaller to a target size
+- [x] Pack into ZIP
+- [x] Open when finished (never programs or scripts)
+- [x] Antivirus scan: Defender or custom command
 
 ## F. Interface
 - [ ] Virtualized table: columns, sorting, search, filters, multi-select [2]
@@ -277,21 +277,21 @@ Skipped at your request (2026-12-27).
 - [x] Video history
 
 ### Files [7]
-- [ ] Detect archive type by content
-- [ ] Preview before extracting
-- [ ] Keep folder structure
-- [ ] Stream large archives
-- [ ] Handle name conflicts
-- [ ] Configurable antivirus policy
+- [x] Detect archive type by content
+- [x] Preview before extracting
+- [x] Keep folder structure
+- [x] Stream large archives
+- [x] Handle name conflicts
+- [x] Configurable antivirus policy
 
 ## Security (from milestone 1)
 - [x] Loopback only, 256-bit token, constant-time compare, `Host` check, no permissive CORS
 - [x] Cookies and tokens only to their own host; never logged
 - [x] Passwords stored with Windows DPAPI
-- [ ] Path traversal blocked in names, torrents, archives; unpacked size limit
+- [x] Path traversal blocked in names and archives (torrents are skipped); unpacked size limit
 - [x] `Zone.Identifier` on downloads; never run a downloaded file automatically
 - [x] Names and URLs shown as text, never HTML
-- [ ] Symlink, reparse point and decompression bomb protection
+- [x] Symlink, reparse point and decompression bomb protection
 - [ ] Secure temporary files
 - [ ] Custom commands only as configured; no shell built from names or URLs
 - [x] `cargo audit` and `npm audit` in CI

@@ -47,10 +47,24 @@ fn scanner(cfg: &Antivirus) -> Option<(PathBuf, Vec<String>)> {
             "clamscan"
         })
         .map(|p| (p, ["--no-summary", "{file}"].map(String::from).to_vec())),
-        AntivirusKind::Custom => (!cfg.command.trim().is_empty())
-            .then(|| (PathBuf::from(cfg.command.trim()), split_args(&cfg.args))),
+        AntivirusKind::Custom => {
+            let exe = PathBuf::from(cfg.command.trim());
+            let mut args = split_args(&cfg.args);
+            if !args.iter().any(|a| a.contains("{file}")) {
+                args.push("{file}".into());
+            }
+            is_program(&exe).then_some((exe, args))
+        }
         AntivirusKind::Auto => None,
     }
+}
+
+/// A program by its full path. A batch file would run through a shell, which reads special
+/// characters in a file name as commands.
+fn is_program(exe: &Path) -> bool {
+    let ext = exe.extension().unwrap_or_default();
+    exe.is_absolute()
+        && (!cfg!(windows) || ext.eq_ignore_ascii_case("exe") || ext.eq_ignore_ascii_case("com"))
 }
 
 fn defender_path() -> Option<PathBuf> {
@@ -136,7 +150,12 @@ pub async fn scan(cfg: &Antivirus, file: &Path) -> ScanResult {
     }
     let Some((exe, args)) = scanner(cfg) else {
         return ScanResult::Error {
-            detail: "No antivirus scanner found".into(),
+            detail: match cfg.kind {
+                AntivirusKind::Custom => {
+                    "Set the full path of the scanner program (.exe) in the settings".into()
+                }
+                _ => "No antivirus scanner found".into(),
+            },
         };
     };
     let file_str = file.to_string_lossy();
@@ -149,32 +168,51 @@ pub async fn scan(cfg: &Antivirus, file: &Path) -> ScanResult {
     // From the AppImage, clamscan loaded the AppImage's OpenSSL and failed (#343).
     #[cfg(windows)]
     cmd.creation_flags(0x0800_0000);
-    match cmd.output().await {
+    cmd.stdin(std::process::Stdio::null()).kill_on_drop(true);
+    let output = match tokio::time::timeout(SCAN_TIME, cmd.output()).await {
+        Ok(output) => output,
+        Err(_) => {
+            return ScanResult::Error {
+                detail: "The scan took too long".into(),
+            };
+        }
+    };
+    match output {
         Ok(out) => {
             let text = format!(
                 "{}{}",
                 String::from_utf8_lossy(&out.stdout),
                 String::from_utf8_lossy(&out.stderr)
             );
-            let detail = text
-                .lines()
-                .filter(|l| !l.trim().is_empty())
-                .take(6)
-                .collect::<Vec<_>>()
-                .join("\n");
-            // Defender: 0 clean, 2 threat found. clamscan: 0 clean, 1 infected, 2 error.
-            match out.status.code() {
-                Some(0) => ScanResult::Clean,
-                Some(1) if !matches!(cfg.kind, AntivirusKind::Defender) => {
-                    ScanResult::Infected { detail }
-                }
-                Some(2) if is_defender(&exe) => ScanResult::Infected { detail },
-                _ => ScanResult::Error { detail },
+            let result = verdict(is_defender(&exe), out.status.code(), &text);
+            if result == ScanResult::Clean {
+                tracing::info!("antivirus: {} is clean", file.display());
             }
+            result
         }
         Err(e) => ScanResult::Error {
             detail: format!("{}: {e}", exe.display()),
         },
+    }
+}
+
+/// How long scanning one file may take.
+const SCAN_TIME: std::time::Duration = std::time::Duration::from_secs(60 * 60);
+
+/// What a scanner's exit code and words mean. Defender: 0 is clean, 2 a threat *or* a scan that
+/// failed, which only its words tell apart. ClamAV and custom programs: 0 is clean, 1 a threat.
+fn verdict(defender: bool, code: Option<i32>, text: &str) -> ScanResult {
+    let detail = text
+        .lines()
+        .filter(|l| !l.trim().is_empty())
+        .take(6)
+        .collect::<Vec<_>>()
+        .join("\n");
+    match (defender, code) {
+        (_, Some(0)) => ScanResult::Clean,
+        (true, Some(2)) if !text.contains("Failed with hr") => ScanResult::Infected { detail },
+        (false, Some(1)) => ScanResult::Infected { detail },
+        _ => ScanResult::Error { detail },
     }
 }
 
@@ -194,6 +232,49 @@ mod tests {
             vec!["--scan", "{file}", "-x"]
         );
         assert_eq!(split_args(r#""a b" """#), vec!["a b", ""]);
+    }
+
+    #[test]
+    fn a_failed_defender_scan_is_not_a_threat() {
+        let failed = "[Failed][0x80070002] The system cannot find the file specified.\n\
+                      CmdTool: Failed with hr = 0x80070002. Check C:\\MpCmdRun.log";
+        assert!(matches!(
+            verdict(true, Some(2), failed),
+            ScanResult::Error { .. }
+        ));
+        let found = "Scan starting...\nScan finished.\nScanning C:\\a.zip found 1 threats.";
+        assert!(matches!(
+            verdict(true, Some(2), found),
+            ScanResult::Infected { .. }
+        ));
+        assert_eq!(verdict(true, Some(0), ""), ScanResult::Clean);
+        assert!(matches!(
+            verdict(false, Some(1), ""),
+            ScanResult::Infected { .. }
+        ));
+        assert!(matches!(
+            verdict(false, Some(2), ""),
+            ScanResult::Error { .. }
+        ));
+        assert!(matches!(verdict(true, None, ""), ScanResult::Error { .. }));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn custom_scanners_are_programs_with_a_full_path() {
+        let custom = |command: &str, args: &str| Antivirus {
+            enabled: true,
+            kind: AntivirusKind::Custom,
+            command: command.into(),
+            args: args.into(),
+            ..Default::default()
+        };
+        assert_eq!(scanner(&custom("scan.exe", "")), None);
+        assert_eq!(scanner(&custom(r"C:\av\scan.bat", "{file}")), None);
+        let (_, args) = scanner(&custom(r"C:\av\scan.exe", "-q")).unwrap();
+        assert_eq!(args, ["-q", "{file}"]);
+        let (_, args) = scanner(&custom(r"C:\av\scan.exe", "\"/f:{file}\" -q")).unwrap();
+        assert_eq!(args, ["/f:{file}", "-q"]);
     }
 
     #[test]

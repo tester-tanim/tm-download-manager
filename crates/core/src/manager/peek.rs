@@ -353,12 +353,26 @@ impl Core {
             return Err(disk(e));
         }
         let av = self.settings().antivirus;
-        if let crate::antivirus::ScanResult::Infected { detail } =
-            crate::antivirus::scan(&av, &target).await
-        {
+        let threat = match crate::antivirus::scan(&av, &target).await {
+            crate::antivirus::ScanResult::Infected { detail } => Some(detail),
+            crate::antivirus::ScanResult::Error { detail } if av.block_unscanned => Some(detail),
+            _ => None,
+        };
+        if let Some(detail) = threat {
             tracing::warn!("antivirus: threat in a file from an archive: {detail}");
             let _ = tokio::fs::remove_file(&target).await;
             return Err(PeekProblem::Threat);
+        }
+        if self.settings().downloads.mark_of_the_web {
+            let from = {
+                let st = self.0.state.lock();
+                st.captures
+                    .get(capture_id)
+                    .map(|p| (p.item.url.clone(), p.item.referer.clone()))
+            };
+            if let Some((url, referer)) = from {
+                tm_engine::zone::mark_all(&target, &url, referer.as_deref());
+            }
         }
         Ok(target)
     }

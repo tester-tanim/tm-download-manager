@@ -136,10 +136,23 @@ pub fn opens_when_finished(item: &DownloadItem, settings: &settings::Settings) -
     open_choice(item).unwrap_or_else(|| settings.downloads.opens_type(&item.file_name))
 }
 
-/// Whether "Extract" applies to a download (a finished archive, not a video).
+/// Whether "Extract" applies to a download by its name (a finished archive, not a video).
 pub fn is_extractable(item: &DownloadItem) -> bool {
+    not_video(item) && archive::is_archive_name(&item.file_name)
+}
+
+fn not_video(item: &DownloadItem) -> bool {
     !matches!(item.kind, ItemKind::Video | ItemKind::Hls | ItemKind::Dash)
-        && archive::is_archive_name(&item.file_name)
+}
+
+/// Whether a finished download is extracted by itself: an archive by its name, or a file without
+/// a type whose content is one. Other files that are archives inside (documents, app packages)
+/// stay as they are.
+fn extracts_itself(item: &DownloadItem) -> bool {
+    is_extractable(item)
+        || (not_video(item)
+            && Path::new(&item.file_name).extension().is_none()
+            && archive::is_archive(&item.path()))
 }
 
 /// What "Extract" answers the window that asked.
@@ -163,7 +176,7 @@ impl Core {
         let settings = self.settings();
         let open = opens_when_finished(item, &settings);
         let path = item.path();
-        if settings.archives.auto_extract && is_extractable(item) && path.is_file() {
+        if settings.archives.auto_extract && extracts_itself(item) && path.is_file() {
             let core = self.clone();
             let id = item.id.clone();
             tokio::spawn(async move {
@@ -179,6 +192,39 @@ impl Core {
         }
     }
 
+    /// Whether the download is a finished archive, by its name or its content.
+    pub fn is_finished_archive(&self, id: &str) -> bool {
+        self.finished_archive(id).is_ok()
+    }
+
+    fn finished_archive(&self, id: &str) -> Result<DownloadItem> {
+        let item = self.item(id).ok_or_else(|| anyhow!("unknown item"))?;
+        let path = item.path();
+        if item.status != Status::Completed
+            || !path.is_file()
+            || !not_video(&item)
+            || !archive::is_archive(&path)
+        {
+            anyhow::bail!("not a finished archive");
+        }
+        Ok(item)
+    }
+
+    /// What's in a finished archive, without extracting it. `password` is tried instead of the
+    /// saved ones when even the file names are encrypted.
+    pub async fn archive_contents(
+        &self,
+        id: &str,
+        password: Option<String>,
+    ) -> Result<std::result::Result<archive::Listing, ExtractError>> {
+        let path = self.finished_archive(id)?.path();
+        let passwords = match password.filter(|p| !p.is_empty()) {
+            Some(p) => vec![p],
+            None => self.settings().archives.passwords,
+        };
+        Ok(tokio::task::spawn_blocking(move || archive::list(&path, &passwords)).await?)
+    }
+
     /// "Extract" (the Download complete window, the list's menu, "Enter password…"): extracts a
     /// finished archive. `password` is tried instead of the saved ones; `remember` saves it when
     /// it fits.
@@ -188,10 +234,7 @@ impl Core {
         password: Option<String>,
         remember: bool,
     ) -> Result<ExtractOutcome> {
-        let item = self.item(id).ok_or_else(|| anyhow!("unknown item"))?;
-        if item.status != Status::Completed || !is_extractable(&item) {
-            anyhow::bail!("not a finished archive");
-        }
+        let item = self.finished_archive(id)?;
         let password = password.filter(|p| !p.is_empty());
         let result = self
             .extract_path(
@@ -269,6 +312,11 @@ impl Core {
             })
             .await
             .unwrap_or_else(|e| Err(ExtractError::Io(std::io::Error::other(e.to_string()))));
+            let result = match result {
+                // The scan of the download itself couldn't see into an encrypted archive.
+                Ok(done) if done.encrypted => self.scan_extracted(done).await,
+                other => other,
+            };
             // A part that finished meanwhile may be the one that was missing.
             let mut running = RUNNING.lock();
             let running = running.get_or_insert_with(HashMap::new);
@@ -345,6 +393,25 @@ impl Core {
             }
         }
         result.map_err(Some)
+    }
+
+    /// Scans what came out of an encrypted archive; a threat takes the whole folder away.
+    async fn scan_extracted(
+        &self,
+        done: archive::Extracted,
+    ) -> std::result::Result<archive::Extracted, ExtractError> {
+        use crate::antivirus::ScanResult;
+        let mut av = self.settings().antivirus;
+        // A folder is scanned whole.
+        av.extensions.clear();
+        let detail = match crate::antivirus::scan(&av, &done.folder).await {
+            ScanResult::Infected { detail } => detail,
+            ScanResult::Error { detail } if av.block_unscanned => detail,
+            _ => return Ok(done),
+        };
+        let folder = done.folder;
+        let _ = tokio::task::spawn_blocking(move || std::fs::remove_dir_all(folder)).await;
+        Err(ExtractError::Threat(detail))
     }
 
     fn note(&self, id: &str, state: ArchiveState, fill: impl FnOnce(&mut ArchiveNote)) {

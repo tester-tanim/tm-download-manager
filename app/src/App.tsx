@@ -15,6 +15,8 @@ import { NEW_QUEUE, QueueBar, QueueDialog } from "./views/Queues.tsx";
 import { SettingsDialog } from "./views/SettingsDialog.tsx";
 import { Sidebar } from "./views/Sidebar.tsx";
 import { StatisticsDialog } from "./views/Statistics.tsx";
+import { ArchiveDialog } from "./views/Archive.tsx";
+import { MediaDialog } from "./views/Media.tsx";
 import { BatchDialog, LinkCheckDialog } from "./views/Tools.tsx";
 import { UpdateDialog } from "./views/Update.tsx";
 
@@ -28,6 +30,8 @@ type Open =
   | { kind: "queue"; queue: Queue }
   | { kind: "batch" | "grabber" | "statistics" }
   | { kind: "check"; ids: string[] }
+  | { kind: "archive"; id: string }
+  | { kind: "media"; paths?: string[] }
   | null;
 
 const canStart = (i: Item) => !i.trashed && i.status !== "completed" && !isRunning(i.status);
@@ -66,6 +70,18 @@ export function App() {
   const chosen = useMemo(() => visible.filter((i) => selected.has(i.id)), [visible, selected]);
   // The details follow the row last clicked, unless it has left the list (deleted, filtered out).
   const focused = chosen.some((i) => i.id === anchor) ? anchor : (chosen[0]?.id ?? null);
+
+  // Whether the chosen download is an archive: its content decides, so the core looks.
+  const only = chosen.length === 1 && chosen[0]!.status === "completed" ? chosen[0]!.id : null;
+  const [archive, setArchive] = useState<string | null>(null);
+  useEffect(() => {
+    let current = true;
+    setArchive(null);
+    if (only) void api.isArchive(only).then((yes) => current && yes && setArchive(only));
+    return () => {
+      current = false;
+    };
+  }, [only]);
 
   const queue = section.kind === "queue" ? queues.find((q) => q.id === section.id) : undefined;
 
@@ -139,6 +155,25 @@ export function App() {
     if (one?.status === "completed") {
       out.push({ label: t("menu.open"), action: () => void run(api.openItem(one.id)) });
       out.push({ label: t("menu.openFolder"), action: () => void run(api.revealItem(one.id)) });
+      if (archive === one.id) {
+        out.push({ label: t("menu.inside"), action: () => setDialog({ kind: "archive", id: one.id }) });
+        out.push({
+          label: t("menu.extract"),
+          action: () =>
+            void run(
+              api.extractArchive(one.id).then((o) => {
+                if (o.reason === "needsPassword") setDialog({ kind: "archive", id: one.id });
+              }),
+            ),
+        });
+      }
+    }
+    const done = chosen.filter((i) => i.status === "completed");
+    if (done.length) {
+      out.push({
+        label: t("menu.convert"),
+        action: () => setDialog({ kind: "media", paths: done.map((i) => `${i.saveDir}\\${i.fileName}`) }),
+      });
     }
     const failed = startable.filter((i) => i.status === "failed");
     if (failed.length) out.push({ label: t("menu.retry"), action: () => void run(api.startItems(ids(failed))) });
@@ -326,6 +361,8 @@ export function App() {
       {dialog?.kind === "queue" && <QueueDialog queue={dialog.queue} onClose={() => setDialog(null)} />}
       {dialog?.kind === "batch" && <BatchDialog onClose={() => setDialog(null)} />}
       {dialog?.kind === "grabber" && <GrabberDialog onClose={() => setDialog(null)} />}
+      {dialog?.kind === "archive" && <ArchiveDialog id={dialog.id} onClose={() => setDialog(null)} />}
+      {dialog?.kind === "media" && <MediaDialog initial={dialog.paths} onClose={() => setDialog(null)} />}
       {dialog?.kind === "statistics" && <StatisticsDialog onClose={() => setDialog(null)} />}
       {dialog?.kind === "check" && <LinkCheckDialog ids={dialog.ids} onClose={() => setDialog(null)} />}
       {error && (

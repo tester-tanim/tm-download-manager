@@ -41,9 +41,9 @@ impl View {
 
     fn size(self) -> (f64, f64) {
         match self {
-            View::Capture => (600.0, 430.0),
+            View::Capture => (600.0, 470.0),
             View::Details => (640.0, 560.0),
-            View::Complete => (460.0, 210.0),
+            View::Complete => (460.0, 300.0),
             View::Batch => (720.0, 560.0),
             View::Video => (680.0, 660.0),
             View::Countdown => (440.0, 190.0),
