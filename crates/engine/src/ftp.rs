@@ -1,5 +1,8 @@
-//! FTP / FTPS (explicit `AUTH TLS`) downloads with `suppaftp`: `SIZE` probe, multiple
-//! connections via `REST` + `RETR` per segment, passive mode, resume with size/`MDTM` checks.
+//! FTP / FTPS downloads with `suppaftp`: `SIZE` probe, multiple connections via `REST` +
+//! `RETR` per segment, passive mode, resume with size/`MDTM` checks, HTTP and SOCKS5 proxies.
+//!
+//! `ftps://` starts plain and switches with `AUTH TLS` (explicit); port 990 is encrypted from
+//! the first byte (implicit). Without a port, 21 is tried first and then 990.
 
 use std::net::{IpAddr, SocketAddr};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
@@ -12,9 +15,9 @@ use suppaftp::tokio::{
     AsyncRustlsConnector, AsyncRustlsFtpStream, AsyncRustlsStream, TransferStream,
 };
 use suppaftp::types::FileType;
-use suppaftp::{FtpError, Mode};
+use suppaftp::{FtpError, Mode, Status};
 use tokio::io::AsyncReadExt;
-use tokio::net::{TcpSocket, TcpStream};
+use tokio::net::{TcpListener, TcpSocket, TcpStream};
 use tokio::sync::mpsc::UnboundedReceiver;
 use url::Url;
 
@@ -33,11 +36,14 @@ use crate::segmented::writer::Writer;
 use crate::segmented::{ChunkStream, FailKind, FetchError, FetcherFactory, RangeFetcher, SegCtx};
 use crate::storage;
 use crate::transfer::{self, Paths, end_job};
+use crate::tunnel::Tunnel;
 
 type Ftp = AsyncRustlsFtpStream;
 
 /// Read buffer per data-connection read.
 const READ_CHUNK: usize = 64 * 1024;
+/// The port of implicit FTPS.
+const IMPLICIT_PORT: u16 = 990;
 
 /// Where and how to connect.
 #[derive(Debug, Clone)]
@@ -48,6 +54,8 @@ pub(crate) struct FtpTarget {
     pub user: String,
     pub pass: String,
     pub secure: bool,
+    /// `ftps://` without a port: 990 is tried when nothing answers on 21.
+    pub any_port: bool,
 }
 
 impl FtpTarget {
@@ -101,6 +109,7 @@ impl FtpTarget {
             user,
             pass,
             secure,
+            any_port: secure && url.port().is_none(),
         })
     }
 }
@@ -109,7 +118,24 @@ struct FtpCtx {
     target: FtpTarget,
     tls: Option<tokio_rustls::TlsConnector>,
     connect_timeout: Duration,
-    local_address: Option<std::net::IpAddr>,
+    /// How long the server may take to answer a command.
+    reply_timeout: Duration,
+    local_address: Option<IpAddr>,
+    proxy: Option<Tunnel>,
+    /// [`IMPLICIT_PORT`], except in tests.
+    implicit_port: u16,
+    /// The server was found on `implicit_port` ([`FtpTarget::any_port`]).
+    on_implicit_port: AtomicBool,
+}
+
+/// `work`, or a timeout to be retried: a server that stops answering must not hold a download.
+async fn within<T>(
+    limit: Duration,
+    work: impl Future<Output = Result<T, FetchError>>,
+) -> Result<T, FetchError> {
+    tokio::time::timeout(limit, work)
+        .await
+        .unwrap_or_else(|_| Err(FetchError::transient(EngineError::Timeout)))
 }
 
 fn map_ftp(e: FtpError) -> FetchError {
@@ -154,7 +180,7 @@ fn map_ftp(e: FtpError) -> FetchError {
 
 /// The first address that answers: IPv4 and IPv6 fall back to each other. With a chosen source
 /// address only addresses of its family are tried.
-async fn connect_any(
+pub(crate) async fn connect_any(
     addrs: impl Iterator<Item = SocketAddr>,
     local: Option<IpAddr>,
     timeout: Duration,
@@ -178,43 +204,117 @@ async fn connect_any(
     Err(last)
 }
 
-async fn connect(ctx: &FtpCtx) -> Result<Ftp, FetchError> {
-    let t = &ctx.target;
-    let addrs = tokio::time::timeout(
-        ctx.connect_timeout,
-        tokio::net::lookup_host((t.host.as_str(), t.port)),
-    )
-    .await
-    .map_err(|_| FetchError::transient(EngineError::Timeout))?
-    .map_err(|e| {
-        FetchError::transient(EngineError::network(format!(
-            "cannot resolve {}: {e}",
-            t.host
-        )))
-    })?;
-    let stream = connect_any(addrs, ctx.local_address, ctx.connect_timeout)
+/// A TCP connection to `port` of `host`, through the proxy if there is one.
+async fn dial(ctx: &FtpCtx, host: &str, port: u16) -> std::io::Result<TcpStream> {
+    if let Some(proxy) = &ctx.proxy {
+        return proxy
+            .connect(host, port, ctx.local_address, ctx.connect_timeout)
+            .await;
+    }
+    let addrs = tokio::time::timeout(ctx.connect_timeout, tokio::net::lookup_host((host, port)))
         .await
-        .map_err(|e| {
-            FetchError::transient(EngineError::network(format!(
-                "cannot connect to {}: {e}",
-                t.host
-            )))
-        })?;
-    let mut ftp = Ftp::connect_with_stream(stream).await.map_err(map_ftp)?;
-    if let Some(tls) = &ctx.tls {
-        ftp = ftp
-            .into_secure(AsyncRustlsConnector::from(tls.clone()), &t.host)
+        .map_err(|_| std::io::Error::from(std::io::ErrorKind::TimedOut))??;
+    connect_any(addrs, ctx.local_address, ctx.connect_timeout).await
+}
+
+/// An implicit FTPS session over `stream`. `suppaftp` only opens those itself, directly, so it
+/// is handed a loopback port joined to `stream`; what passes there is already encrypted.
+async fn connect_implicit(
+    mut stream: TcpStream,
+    tls: &tokio_rustls::TlsConnector,
+    host: &str,
+) -> Result<Ftp, FtpError> {
+    let listener = TcpListener::bind("127.0.0.1:0")
+        .await
+        .map_err(FtpError::ConnectionError)?;
+    let addr = listener.local_addr().map_err(FtpError::ConnectionError)?;
+    tokio::spawn(async move {
+        if let Ok(Ok((mut inner, _))) =
+            tokio::time::timeout(Duration::from_secs(10), listener.accept()).await
+        {
+            let _ = tokio::io::copy_bidirectional(&mut inner, &mut stream).await;
+        }
+    });
+    let mut ftp =
+        Ftp::connect_secure_implicit(addr, AsyncRustlsConnector::from(tls.clone()), host).await?;
+    // The data connections are to be encrypted too.
+    ftp.custom_command("PBSZ 0", &[Status::CommandOk]).await?;
+    ftp.custom_command("PROT P", &[Status::CommandOk]).await?;
+    Ok(ftp)
+}
+
+async fn connect(ctx: &Arc<FtpCtx>) -> Result<Ftp, FetchError> {
+    let t = &ctx.target;
+    let mut port = t.port;
+    if t.any_port && ctx.on_implicit_port.load(Ordering::Acquire) {
+        port = ctx.implicit_port;
+    }
+    let mut dialled = dial(ctx, &t.host, port).await;
+    if dialled.is_err()
+        && t.any_port
+        && port != ctx.implicit_port
+        && let Ok(stream) = dial(ctx, &t.host, ctx.implicit_port).await
+    {
+        ctx.on_implicit_port.store(true, Ordering::Release);
+        port = ctx.implicit_port;
+        dialled = Ok(stream);
+    }
+    let stream = dialled.map_err(|e| {
+        let refused_by_proxy = e.kind() == std::io::ErrorKind::PermissionDenied;
+        let error = EngineError::network(format!("cannot connect to {}: {e}", t.host));
+        if refused_by_proxy {
+            FetchError::fatal(error)
+        } else {
+            FetchError::transient(error)
+        }
+    })?;
+    // Data connections go to the same server as this one. The address in the server's PASV
+    // reply is ignored: behind NAT it is often a private one, and it could name any machine.
+    let (data_host, ipv6) = if ctx.proxy.is_some() {
+        (t.host.clone(), t.host.contains(':'))
+    } else {
+        let peer = stream
+            .peer_addr()
+            .map_err(|e| FetchError::transient(EngineError::network(e.to_string())))?;
+        (peer.ip().to_string(), peer.is_ipv6())
+    };
+    within(ctx.reply_timeout, async {
+        let mut ftp = match &ctx.tls {
+            Some(tls) if port == ctx.implicit_port => connect_implicit(stream, tls, &t.host).await,
+            Some(tls) => {
+                Ftp::connect_with_stream(stream)
+                    .await
+                    .map_err(map_ftp)?
+                    .into_secure(AsyncRustlsConnector::from(tls.clone()), &t.host)
+                    .await
+            }
+            None => Ftp::connect_with_stream(stream).await,
+        }
+        .map_err(map_ftp)?;
+        let data = ctx.clone();
+        ftp = ftp.passive_stream_builder(move |addr| {
+            let (ctx, host) = (data.clone(), data_host.clone());
+            Box::pin(async move {
+                tokio::spawn(async move { dial(&ctx, &host, addr.port()).await })
+                    .await
+                    .map_err(std::io::Error::other)
+                    .flatten()
+                    .map_err(FtpError::ConnectionError)
+            })
+        });
+        // PASV can only name an IPv4 address.
+        ftp.set_mode(if ipv6 {
+            Mode::ExtendedPassive
+        } else {
+            Mode::Passive
+        });
+        ftp.login(t.user.as_str(), t.pass.as_str())
             .await
             .map_err(map_ftp)?;
-    }
-    ftp.set_mode(Mode::Passive);
-    // Servers behind NAT often advertise private addresses in PASV replies.
-    ftp.set_passive_nat_workaround(true);
-    ftp.login(t.user.as_str(), t.pass.as_str())
-        .await
-        .map_err(map_ftp)?;
-    ftp.transfer_type(FileType::Binary).await.map_err(map_ftp)?;
-    Ok(ftp)
+        ftp.transfer_type(FileType::Binary).await.map_err(map_ftp)?;
+        Ok(ftp)
+    })
+    .await
 }
 
 /// An FTP data connection (`RETR` from an offset).
@@ -229,17 +329,23 @@ impl ChunkStream for FtpStream {
             return Ok(None);
         };
         let mut buf = BytesMut::with_capacity(READ_CHUNK);
-        let n = s.read_buf(&mut buf).await.map_err(|e| {
-            FetchError::transient(EngineError::Network {
-                message: format!("FTP data: {e}"),
-            })
-        })?;
-        if n == 0 {
-            let s = self.inner.take().expect("checked above");
-            // Reading the transfer reply keeps the control connection usable.
-            if s.finish().await.is_ok() {
-                self.clean.store(true, Ordering::Release);
+        let n = match s.read_buf(&mut buf).await {
+            Ok(n) => n,
+            // Many servers close an encrypted connection without saying so. Whether the file
+            // was complete is what the transfer reply below tells.
+            Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => 0,
+            Err(e) => {
+                return Err(FetchError::transient(EngineError::Network {
+                    message: format!("FTP data: {e}"),
+                }));
             }
+        };
+        if n == 0 {
+            // The server says whether it sent everything (without a known size nothing else
+            // does), and reading that keeps the control connection usable.
+            let s = self.inner.take().expect("checked above");
+            s.finish().await.map_err(map_ftp)?;
+            self.clean.store(true, Ordering::Release);
             return Ok(None);
         }
         Ok(Some(buf.freeze()))
@@ -267,12 +373,12 @@ impl RangeFetcher for FtpFetcher {
         }
         let ftp = self.conn.as_mut().expect("connected above");
         let path = self.ctx.target.path.clone();
-        let result = async {
+        let result = within(self.ctx.reply_timeout, async {
             if from > 0 {
-                ftp.resume_transfer(from as usize).await?;
+                ftp.resume_transfer(from as usize).await.map_err(map_ftp)?;
             }
-            ftp.retr_as_stream(path).await
-        }
+            ftp.retr_as_stream(path).await.map_err(map_ftp)
+        })
         .await;
         match result {
             Ok(ts) => {
@@ -285,7 +391,7 @@ impl RangeFetcher for FtpFetcher {
             }
             Err(e) => {
                 self.conn = None;
-                Err(map_ftp(e))
+                Err(e)
             }
         }
     }
@@ -317,11 +423,31 @@ struct FtpProbe {
     info: ProbeInfo,
     size: Option<u64>,
     resumable: bool,
-    conn: Ftp,
+    /// The connection used, if it is still good for a transfer.
+    conn: Option<Ftp>,
 }
 
-async fn probe_ftp(ctx: &FtpCtx, url: &Url) -> Result<FtpProbe, FetchError> {
-    let mut ftp = connect(ctx).await?;
+/// Whether the server continues a file from an offset (`REST`). The offset is put back to 0
+/// afterwards; a server that won't do that gives `None`: the connection can't be used again.
+async fn accepts_rest(ftp: &mut Ftp) -> Option<bool> {
+    let expected = [Status::RequestFilePending];
+    match ftp.custom_command("REST 1", &expected).await {
+        Ok(_) => ftp
+            .custom_command("REST 0", &expected)
+            .await
+            .is_ok()
+            .then_some(true),
+        Err(FtpError::UnexpectedResponse(_)) => Some(false),
+        Err(_) => None,
+    }
+}
+
+async fn probe_ftp(ctx: &Arc<FtpCtx>, url: &Url) -> Result<FtpProbe, FetchError> {
+    let ftp = connect(ctx).await?;
+    within(ctx.reply_timeout, probe_file(ctx, ftp, url)).await
+}
+
+async fn probe_file(ctx: &FtpCtx, mut ftp: Ftp, url: &Url) -> Result<FtpProbe, FetchError> {
     let path = ctx.target.path.clone();
     let size = match ftp.size(&path).await {
         Ok(s) => Some(s as u64),
@@ -335,11 +461,16 @@ async fn probe_ftp(ctx: &FtpCtx, url: &Url) -> Result<FtpProbe, FetchError> {
             }
             None
         }
+        // The server doesn't know SIZE: the file ends where the transfer does.
+        Err(FtpError::UnexpectedResponse(r)) if matches!(r.status.code(), 500..=504) => None,
         Err(e) => return Err(map_ftp(e)),
     };
     let last_modified = ftp.mdtm(&path).await.ok().map(|t| t.to_string());
-    // REST support: REST 0 must be accepted with 350.
-    let resumable = size.is_some() && ftp.resume_transfer(0).await.is_ok();
+    let rest = match size {
+        Some(_) => accepts_rest(&mut ftp).await,
+        None => Some(false),
+    };
+    let resumable = rest == Some(true);
     let name = filename::derive_file_name(None, url, None);
     let mime = mime_guess::from_path(&name)
         .first()
@@ -359,16 +490,18 @@ async fn probe_ftp(ctx: &FtpCtx, url: &Url) -> Result<FtpProbe, FetchError> {
         info,
         size,
         resumable,
-        conn: ftp,
+        conn: rest.is_some().then_some(ftp),
     })
 }
 
 fn build_ctx(
     engine: &EngineInner,
     url: &Url,
-    creds: Option<&Credentials>,
-) -> Result<FtpCtx, EngineError> {
-    let target = FtpTarget::parse(url, creds)?;
+    req: &DownloadRequest,
+) -> Result<Arc<FtpCtx>, EngineError> {
+    let cfg = engine.config();
+    let target = FtpTarget::parse(url, req.auth.as_ref())?;
+    let proxy = Tunnel::new(req.proxy.as_ref().unwrap_or(&cfg.default_proxy))?;
     let tls = if target.secure {
         let mut cfg = engine.tls()?;
         cfg.alpn_protocols.clear();
@@ -376,12 +509,16 @@ fn build_ctx(
     } else {
         None
     };
-    Ok(FtpCtx {
+    Ok(Arc::new(FtpCtx {
         target,
         tls,
-        connect_timeout: engine.config().connect_timeout,
-        local_address: engine.config().local_address,
-    })
+        connect_timeout: cfg.connect_timeout,
+        reply_timeout: cfg.read_timeout,
+        local_address: cfg.local_address,
+        proxy,
+        implicit_port: IMPLICIT_PORT,
+        on_implicit_port: AtomicBool::new(false),
+    }))
 }
 
 /// Probes an FTP URL (for [`crate::Engine::probe`]).
@@ -389,9 +526,11 @@ pub(crate) async fn probe(
     engine: &EngineInner,
     req: &DownloadRequest,
 ) -> Result<ProbeInfo, EngineError> {
-    let ctx = build_ctx(engine, &req.url, req.auth.as_ref())?;
-    let mut p = probe_ftp(&ctx, &req.url).await.map_err(|e| e.error)?;
-    let _ = p.conn.quit().await;
+    let ctx = build_ctx(engine, &req.url, req)?;
+    let p = probe_ftp(&ctx, &req.url).await.map_err(|e| e.error)?;
+    if let Some(mut conn) = p.conn {
+        let _ = tokio::time::timeout(Duration::from_secs(1), conn.quit()).await;
+    }
     Ok(p.info)
 }
 
@@ -417,8 +556,8 @@ pub(crate) async fn run(
     let url = resume
         .as_ref()
         .map_or_else(|| req.url.clone(), |r| r.url.clone());
-    let ctx = match build_ctx(&engine, &url, req.auth.as_ref()) {
-        Ok(c) => Arc::new(c),
+    let ctx = match build_ctx(&engine, &url, &req) {
+        Ok(c) => c,
         Err(e) => return (Err(e), None),
     };
     // Probe with retries.
@@ -601,7 +740,7 @@ pub(crate) async fn run(
     });
     let factory = Arc::new(FtpFactory {
         ctx,
-        first: Mutex::new(Some(probe.conn)),
+        first: Mutex::new(probe.conn),
     });
     let before = table.downloaded();
     let outcome = supervisor::supervise(
@@ -649,7 +788,7 @@ mod tests {
             (t.user.as_str(), t.pass.as_str()),
             ("anonymous", "anonymous@")
         );
-        assert!(!t.secure);
+        assert!(!t.secure && !t.any_port);
         let t =
             FtpTarget::parse(&Url::parse("ftps://u%40x:p%3Aw@h:2121/f").unwrap(), None).unwrap();
         assert_eq!(
@@ -675,6 +814,119 @@ mod tests {
             scheme: Default::default(),
         };
         assert!(FtpTarget::parse(&Url::parse("ftp://h/f").unwrap(), Some(&bad_creds)).is_err());
+    }
+
+    /// A client that trusts only the certificate of the server it comes with.
+    fn tls_pair() -> (tokio_rustls::TlsAcceptor, tokio_rustls::TlsConnector) {
+        let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+        let made = rcgen::generate_simple_self_signed(vec!["localhost".to_string()]).unwrap();
+        let cert = made.cert.der().clone();
+        let key = rustls::pki_types::PrivateKeyDer::try_from(made.signing_key.serialize_der());
+        let server = rustls::ServerConfig::builder_with_provider(provider.clone())
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .with_no_client_auth()
+            .with_single_cert(vec![cert.clone()], key.unwrap())
+            .unwrap();
+        let mut roots = rustls::RootCertStore::empty();
+        roots.add(cert).unwrap();
+        let client = rustls::ClientConfig::builder_with_provider(provider)
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .with_root_certificates(roots)
+            .with_no_client_auth();
+        (Arc::new(server).into(), Arc::new(client).into())
+    }
+
+    /// Reads `/f` from `from` over an encrypted session with `server`.
+    async fn read_encrypted(
+        port: u16,
+        implicit_port: u16,
+        any_port: bool,
+        tls: tokio_rustls::TlsConnector,
+        from: u64,
+    ) -> Result<Vec<u8>, FetchError> {
+        let url = Url::parse(&format!("ftps://u:p@localhost:{port}/f")).unwrap();
+        let mut target = FtpTarget::parse(&url, None).unwrap();
+        target.any_port = any_port;
+        let ctx = Arc::new(FtpCtx {
+            target,
+            tls: Some(tls),
+            connect_timeout: Duration::from_secs(5),
+            reply_timeout: Duration::from_secs(5),
+            local_address: None,
+            proxy: None,
+            implicit_port,
+            on_implicit_port: AtomicBool::new(false),
+        });
+        let probe = probe_ftp(&ctx, &url).await?;
+        assert_eq!((probe.size, probe.resumable), (Some(300_000), true));
+        let factory = FtpFactory {
+            ctx,
+            first: Mutex::new(probe.conn),
+        };
+        let mut stream = factory.create(0).open(from, None).await?;
+        let mut got = Vec::new();
+        while let Some(chunk) = stream.next_chunk().await? {
+            got.extend_from_slice(&chunk);
+        }
+        Ok(got)
+    }
+
+    #[tokio::test]
+    async fn ftps_both_kinds() {
+        use tm_testserver::{FtpOptions, FtpServer, expected_bytes};
+        const FILE: &[(&str, u64, u64)] = &[("f", 9, 300_000)];
+        let (acceptor, connector) = tls_pair();
+        let options = FtpOptions {
+            tls: Some(acceptor),
+            ..Default::default()
+        };
+        // Explicit: AUTH TLS on the ordinary port. The password is sent only after it.
+        let server = FtpServer::start_with(FILE, options.clone()).await.unwrap();
+        let port = server.addr().port();
+        let got = read_encrypted(port, 1, false, connector.clone(), 1000).await;
+        assert!(got.unwrap() == expected_bytes(9, 1000..300_000));
+        assert_eq!(server.commands()[0], "AUTH TLS");
+
+        // Implicit, on its own port and found when nothing answers on the ordinary one.
+        let options = FtpOptions {
+            implicit: true,
+            ..options
+        };
+        let server = FtpServer::start_with(FILE, options).await.unwrap();
+        let port = server.addr().port();
+        let got = read_encrypted(port, port, false, connector.clone(), 0).await;
+        assert!(got.unwrap() == expected_bytes(9, 0..300_000));
+        let closed = {
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            listener.local_addr().unwrap().port()
+        };
+        let got = read_encrypted(closed, port, true, connector, 5).await;
+        assert!(got.unwrap() == expected_bytes(9, 5..300_000));
+    }
+
+    #[tokio::test]
+    async fn ftps_never_falls_back_to_plain() {
+        use tm_testserver::{FtpOptions, FtpServer};
+        const FILE: &[(&str, u64, u64)] = &[("f", 9, 300_000)];
+        // A server without encryption, and one with a certificate nobody vouches for.
+        let plain = FtpServer::start(FILE).await.unwrap();
+        let (acceptor, _) = tls_pair();
+        let options = FtpOptions {
+            tls: Some(acceptor),
+            ..Default::default()
+        };
+        let stranger = FtpServer::start_with(FILE, options).await.unwrap();
+        for server in [&plain, &stranger] {
+            let (_, connector) = tls_pair();
+            let e = read_encrypted(server.addr().port(), 1, false, connector, 0)
+                .await
+                .unwrap_err();
+            assert_eq!(e.kind, FailKind::Fatal, "{:?}", e.error);
+            let sent = server.commands();
+            assert!(!sent.iter().any(|c| c.starts_with("PASS")), "{sent:?}");
+        }
     }
 
     #[test]

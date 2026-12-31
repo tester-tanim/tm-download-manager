@@ -25,7 +25,7 @@ milestone, not because its code is present.
 | 3 | Browser integration (G without video) | Chrome, Edge, Firefox capture; browser keeps the file if the app fails | done |
 | 4 | Video and streams | MP4 and MP3 work; HLS (plain, AES-128) and DASH play | done |
 | 5 | Organising (rest of D) | Scheduled queue starts and stops on time; countdown cancels | done |
-| 6 | FTP (torrents skipped, asked 2026-12-27) | Multi-connection FTP resumes | |
+| 6 | FTP (torrents skipped, asked 2026-12-27) | Multi-connection FTP resumes | done |
 | 7 | After download (E) | Each archive type extracts; zip-slip is blocked | |
 | 8 | AI agents and CLI | Every command works; all refused while off | |
 | 9 | TM Send | Transfers both ways with the LocalSend phone app | |
@@ -36,9 +36,9 @@ Milestones 0 to 3 are the usable download manager. Later ones start only after t
 
 ## Next step
 
-Milestone 6, FTP only: torrents are skipped at the owner's request. The items under
-"Not verified yet" below still need checking before a release. In-app updates (J) are built, but
-installing one is still to be tried (see "Not verified yet (updates)").
+Milestone 7 (after download, E). Milestone 6 was FTP only: torrents are skipped at the owner's
+request. The items under "Not verified yet" below still need checking before a release. In-app
+updates (J) are built, but installing one is still to be tried (see "Not verified yet (updates)").
 
 The icons come from `app/src-tauri/icons/source*.svg`; `node scripts/icons.mjs` rebuilds them.
 
@@ -106,6 +106,12 @@ Limits:
 
 - NTLM login against a real server, proxies against a real proxy, connect timeout, sleep and wake.
 - Full disk and write errors: pause, explain, resume (needs the core).
+
+## Not verified yet (FTP)
+
+- IPv6 servers, and a real HTTP or SOCKS5 proxy (both proxy kinds were tested with small ones
+  written for the tests).
+- Servers that insist on TLS session reuse for data connections.
 
 ## Not verified yet (organising)
 

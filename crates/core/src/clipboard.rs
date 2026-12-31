@@ -18,7 +18,8 @@ pub fn extract_urls(text: &str, extensions: &[String]) -> Vec<String> {
             out.push(token.to_string());
         } else if (token.starts_with("http://")
             || token.starts_with("https://")
-            || token.starts_with("ftp://"))
+            || token.starts_with("ftp://")
+            || token.starts_with("ftps://"))
             && url::Url::parse(token).is_ok()
         {
             let path = token.split(['?', '#']).next().unwrap_or("");
@@ -172,13 +173,14 @@ mod tests {
     #[test]
     fn extracts_matching_links() {
         let exts = vec!["zip".to_string(), "mp4".to_string()];
-        let text = "see https://ex.com/a.zip, and (https://ex.com/v.MP4?x=1) not https://ex.com/page.html \
+        let text = "see https://ex.com/a.zip, and (https://ex.com/v.MP4?x=1) not https://ex.com/page.html ftps://ex.com/b.zip \
                     magnet:?xt=urn:btih:abc";
         assert_eq!(
             extract_urls(text, &exts),
             vec![
                 "https://ex.com/a.zip",
                 "https://ex.com/v.MP4?x=1",
+                "ftps://ex.com/b.zip",
                 "magnet:?xt=urn:btih:abc"
             ]
         );

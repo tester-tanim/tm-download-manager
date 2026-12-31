@@ -767,9 +767,13 @@ impl Core {
                     item.checksum = v.filter(|s| !s.trim().is_empty());
                 }
                 if let Some(url) = patch.url {
+                    let (url, login) = jobs::split_login(&url);
                     item.url = url.clone();
                     item.final_url = None;
                     jobs::set_request_url(item, &url);
+                    if let Some((username, password)) = login {
+                        jobs::set_request_auth(item, username, password);
+                    }
                 }
                 if patch.username.is_some() || patch.password.is_some() {
                     jobs::set_request_auth(

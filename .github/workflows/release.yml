@@ -1,7 +1,8 @@
 name: Release
 
 # Pushing a tag like v0.2.0 builds the .exe and .msi installers, signs them and the update
-# manifest, and puts them in a draft release with the version's notes from CHANGELOG.md.
+# manifest, and puts them in a draft release with the browser extension and the version's notes
+# from CHANGELOG.md.
 # Installed copies are offered the version once that draft is published.
 on:
   push:
@@ -52,6 +53,11 @@ jobs:
       - name: Install UI dependencies
         working-directory: app
         run: npm ci
+      - name: Build the browser extension
+        working-directory: extension
+        run: |
+          npm ci
+          npm run build
       - name: Build, sign and upload
         uses: tauri-apps/tauri-action@v1
         env:
@@ -66,3 +72,11 @@ jobs:
           releaseDraft: true
           updaterJsonPreferNsis: true
           args: --config src-tauri/tauri.release.conf.json
+      - name: Add the browser extension
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: >-
+          gh release upload $env:TAG
+          extension/build/tmdm-chromium.zip extension/build/tmdm-firefox.zip

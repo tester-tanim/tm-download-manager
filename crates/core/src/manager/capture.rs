@@ -58,6 +58,20 @@ pub struct NewItem {
     pub private: bool,
 }
 
+impl NewItem {
+    /// Moves a login inside the address to its own fields; one given apart wins.
+    fn take_login(&mut self) {
+        let (url, login) = jobs::split_login(&self.url);
+        self.url = url;
+        if let Some((username, password)) = login
+            && self.username.as_deref().is_none_or(str::is_empty)
+        {
+            self.username = Some(username);
+            self.password = Some(password);
+        }
+    }
+}
+
 pub(crate) struct PendingCapture {
     pub info: CaptureInfo,
     pub item: NewItem,
@@ -354,7 +368,8 @@ impl Core {
         )
     }
 
-    fn build_item(&self, n: NewItem, settings: &Settings) -> DownloadItem {
+    fn build_item(&self, mut n: NewItem, settings: &Settings) -> DownloadItem {
+        n.take_login();
         let kind = n.kind.unwrap_or_else(|| ItemKind::from_url(&n.url));
         let file_name = n
             .file_name
@@ -491,12 +506,13 @@ impl Core {
     /// server again. `fallback_name` is the name unless the server names the file.
     fn capture_probed(
         &self,
-        n: NewItem,
+        mut n: NewItem,
         source: CaptureSource,
         probed: Option<std::result::Result<jobs::ProbeResult, jobs::ProbeFailure>>,
         fallback_name: Option<String>,
     ) -> CaptureInfo {
         let _rt = crate::rt::enter();
+        n.take_login();
         // A typed or copied link to a video page (YouTube, Vimeo, ...) gets the quality
         // picker instead of the plain file dialog, like IDM's video panel.
         if source != CaptureSource::Browser && is_video_page(&n.url) {

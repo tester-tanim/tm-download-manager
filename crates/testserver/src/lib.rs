@@ -41,7 +41,7 @@ use tokio::sync::Notify;
 use tokio::task::JoinHandle;
 
 pub use content::{expected_bytes, expected_sha256, sha256_hex, versioned_seed};
-pub use ftp::FtpServer;
+pub use ftp::{FtpOptions, FtpServer};
 pub use media::{DashFixture, DashRepresentation, HlsFixture, HlsVariant};
 pub use options::{AuthMode, FileOptions, LimitMode, ServerConfig, parse_size};
 pub use server::{ConnectionStats, RequestLog, ServerStats};

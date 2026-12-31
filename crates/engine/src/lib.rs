@@ -49,6 +49,7 @@ mod small;
 mod speed;
 mod storage;
 mod transfer;
+mod tunnel;
 pub mod util;
 pub mod zone;
 

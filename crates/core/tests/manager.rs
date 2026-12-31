@@ -9,7 +9,7 @@ use tm_core::ipc::IpcHandler;
 use tm_core::manager::{CaptureDecision, Core, CoreOptions, NewItem, StartMode, VideoDecision};
 use tm_core::model::{DownloadItem, ItemKind, PostAction, Queue, Status};
 use tm_core::settings::ConflictAction;
-use tm_testserver::{HlsFixture, ServerConfig, TestServer, expected_sha256, sha256_hex};
+use tm_testserver::{FtpServer, HlsFixture, ServerConfig, TestServer, expected_sha256, sha256_hex};
 use tokio::sync::broadcast;
 
 async fn core_in(dir: &Path) -> Core {
@@ -2312,5 +2312,75 @@ async fn a_browser_can_be_turned_off_and_trash_keeps_no_cookies() {
     wait_completed(&mut events, &done).await;
     let request = core.item(&done).unwrap().request.unwrap().to_string();
     assert!(!request.contains("session=abc"), "{request}");
+    core.shutdown().await;
+}
+
+/// Milestone 6: an FTP download on several connections goes on where it stopped after the
+/// program was closed, and its login is neither shown nor stored readably.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_ftp_download_resumes_after_a_restart() {
+    let size: u64 = 24 << 20;
+    let server = FtpServer::start(&[("disc.iso", 5, size)]).await.unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+    let core = core_in(tmp.path()).await;
+    let plain = server.url("disc.iso");
+    let url = plain.replace("ftp://", "ftp://me:se%20cret@");
+    let id = core
+        .add_items(
+            vec![NewItem {
+                url,
+                ..Default::default()
+            }],
+            StartMode::Later,
+        )
+        .unwrap()[0]
+        .id
+        .clone();
+    let limit = |speed: u64| tm_core::manager::ItemPatch {
+        speed_limit: Some(speed),
+        ..Default::default()
+    };
+    core.update_item(&id, limit(6 << 20)).unwrap();
+    core.start_items(std::slice::from_ref(&id));
+    let started = std::time::Instant::now();
+    while core.item(&id).unwrap().downloaded < 4 << 20 {
+        assert!(started.elapsed() < Duration::from_secs(30));
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    core.shutdown().await;
+    let before = server.commands();
+    let transfers = |c: &[String]| c.iter().filter(|c| c.starts_with("RETR")).count();
+    assert!(transfers(&before) > 1, "several connections");
+    assert!(before.contains(&"PASS se cret".to_string()));
+
+    // Nothing readable in the database.
+    for entry in std::fs::read_dir(tmp.path().join("data")).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_file() {
+            let data = std::fs::read(&path).unwrap();
+            for secret in [&b"se cret"[..], b"se%20cret"] {
+                let found = data.windows(secret.len()).any(|w| w == secret);
+                assert!(!found, "the password is in {}", path.display());
+            }
+        }
+    }
+
+    let core = core_in(tmp.path()).await;
+    let item = core.item(&id).unwrap();
+    assert_eq!(item.url, plain);
+    let kept = item.downloaded;
+    assert!(kept >= 3 << 20 && kept < size, "{kept}");
+    let mut rx = core.subscribe();
+    core.update_item(&id, limit(0)).unwrap();
+    core.start_items(std::slice::from_ref(&id));
+    let path = wait_completed(&mut rx, &id).await;
+    assert_eq!(sha256_file(&path), expected_sha256(5, size));
+    let after = server.commands();
+    let first = after[before.len()..].iter().filter(|c| {
+        c.strip_prefix("REST ")
+            .and_then(|n| n.parse::<u64>().ok())
+            .is_some_and(|n| n > 1)
+    });
+    assert!(first.count() > 0, "it went on from an offset");
     core.shutdown().await;
 }

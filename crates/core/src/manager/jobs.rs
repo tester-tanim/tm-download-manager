@@ -595,6 +595,30 @@ pub(crate) fn request_json(n: &NewItem, _settings: &Settings) -> serde_json::Val
     serde_json::to_value(&req).unwrap_or_default()
 }
 
+/// An address without the login it carries (`ftp://user:password@host/file`), and that login.
+/// Addresses are stored and shown as they are; logins are stored encrypted.
+pub(crate) fn split_login(url: &str) -> (String, Option<(String, String)>) {
+    let Some(mut parsed) = Url::parse(url.trim())
+        .ok()
+        .filter(|u| matches!(u.scheme(), "http" | "https" | "ftp" | "ftps"))
+        .filter(|u| !u.username().is_empty() || u.password().is_some())
+    else {
+        return (url.to_string(), None);
+    };
+    let decode = |s: &str| {
+        percent_encoding::percent_decode_str(s)
+            .decode_utf8_lossy()
+            .into_owned()
+    };
+    let login = (
+        decode(parsed.username()),
+        parsed.password().map(decode).unwrap_or_default(),
+    );
+    let _ = parsed.set_username("");
+    let _ = parsed.set_password(None);
+    (parsed.to_string(), Some(login))
+}
+
 pub(crate) fn set_request_url(item: &mut DownloadItem, url: &str) {
     if let Some(req) = item.request.as_mut().and_then(|r| r.as_object_mut()) {
         req.insert("url".into(), serde_json::json!(url));
@@ -2687,6 +2711,34 @@ mod tests {
         assert_eq!(req.cookies.as_deref(), Some("a=b"));
         assert!(req.auth.is_some());
         assert!(req.checksum.is_some());
+    }
+
+    #[test]
+    fn a_login_is_taken_out_of_the_address() {
+        let login = |u: &str, p: &str| Some((u.to_string(), p.to_string()));
+        for (url, clean, expected) in [
+            (
+                "ftp://me:p%40ss@h.example/a%20b.zip",
+                "ftp://h.example/a%20b.zip",
+                login("me", "p@ss"),
+            ),
+            (
+                "ftps://me@h.example:990/a",
+                "ftps://h.example:990/a",
+                login("me", ""),
+            ),
+            (
+                "https://u:p@h.example/",
+                "https://h.example/",
+                login("u", "p"),
+            ),
+            // Untouched, down to how they are written.
+            ("HTTP://Example.com/A b", "HTTP://Example.com/A b", None),
+            ("https://h.example/@me:x", "https://h.example/@me:x", None),
+            ("magnet:?xt=a:b@c", "magnet:?xt=a:b@c", None),
+        ] {
+            assert_eq!(split_login(url), (clean.to_string(), expected), "{url}");
+        }
     }
 
     #[test]

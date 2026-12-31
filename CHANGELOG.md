@@ -2,6 +2,25 @@
 
 One `## x.y.z` section for each release, with `### What's new` and `### Fixed`. The section becomes the release notes on GitHub and the notes the app shows before updating. The Release workflow fails without it.
 
+## 0.3.0
+
+### What's new
+
+- FTP and FTPS downloads go through your HTTP or SOCKS5 proxy (the system proxy isn't used for FTP).
+- FTPS servers that encrypt from the start (port 990) work, and are found without typing the port.
+- FTP over IPv6.
+- The clipboard monitor notices `ftps://` links.
+- The browser extension comes with each release: `tmdm-chromium.zip` (Chrome, Edge, Brave) and
+  `tmdm-firefox.zip`. Unpack it, open the browser's extensions page, turn on Developer mode,
+  choose Load unpacked and pick the folder.
+
+### Fixed
+
+- FTP servers that can't resume a file, or don't tell its size, no longer make the download fail.
+- An FTP server that stops answering no longer holds a download forever.
+- An FTP file cut short by the server is fetched again instead of being taken as complete.
+- A user name and password inside an address are stored encrypted and no longer shown with it.
+
 ## 0.2.0
 
 ### What's new

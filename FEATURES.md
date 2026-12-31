@@ -6,7 +6,7 @@ The number in brackets is the milestone that delivers it.
 
 ## A. Download engine [1]
 - [x] HTTP and HTTPS downloads
-- [ ] FTP and FTPS downloads [6]
+- [x] FTP and FTPS downloads [6]
 - [x] Up to 32 connections per file, each a separate connection
 - [x] Dynamic segmentation (idle connection takes half of the largest remaining part)
 - [x] Pause and resume after app restart or crash

@@ -41,7 +41,7 @@ pub(crate) struct ClientSpec {
     pub pool_max_idle: usize,
 }
 
-fn proxy_url(
+pub(crate) fn proxy_url(
     url: &str,
     username: &Option<String>,
     password: &Option<String>,
