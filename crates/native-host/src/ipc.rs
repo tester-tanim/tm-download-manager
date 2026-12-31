@@ -265,17 +265,6 @@ impl AppClient {
         timeout: Duration,
         allow_launch: bool,
     ) -> Result<Value, SendError> {
-        self.send_to("message", body, timeout, allow_launch)
-    }
-
-    /// [`Self::send`] to another route: `control` for agents and scripts (#232).
-    pub fn send_to(
-        &self,
-        route: &str,
-        body: &[u8],
-        timeout: Duration,
-        allow_launch: bool,
-    ) -> Result<Value, SendError> {
         let mut info = self.load_ipc(false);
         let mut reread = false;
         let mut launched = false;
@@ -285,7 +274,7 @@ impl AppClient {
                 Some(i) if i.challenge && !self.healthy(i, PROOF_TIMEOUT) => Attempt::NotRunning(
                     "the app's port is not answered by TM Download Manager".into(),
                 ),
-                Some(i) => self.post(i, route, body, timeout),
+                Some(i) => self.post(i, "message", body, timeout),
                 None => Attempt::NotRunning("ipc.json not found".into()),
             };
             let attempt = match attempt {

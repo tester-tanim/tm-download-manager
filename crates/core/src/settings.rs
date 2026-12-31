@@ -24,8 +24,6 @@ pub struct Settings {
     /// Extracting finished archives (#339, #345).
     pub archives: ArchiveSettings,
     pub video: Video,
-    /// AI agents (MCP) and scripts controlling TM Download Manager (#232).
-    pub automation: Automation,
     /// TM Download Manager Send: files and text to nearby devices.
     pub send: SendSettings,
     /// Sites left out of Settings › Statistics, with their subdomains (PR #380). Their history
@@ -87,15 +85,6 @@ pub struct SendFavourite {
     pub fingerprint: String,
     /// Its name when it was added (shown while it's away).
     pub alias: String,
-}
-
-/// AI agents and scripts controlling TM Download Manager (#232): `tmdm-native-host mcp` (an MCP server) and
-/// its commands (`add`, `list`, ...) talk to the running app; see `manager::control`.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
-#[serde(default, rename_all = "camelCase")]
-pub struct Automation {
-    /// Off until turned on in Settings; until then they only learn that it's off.
-    pub enabled: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

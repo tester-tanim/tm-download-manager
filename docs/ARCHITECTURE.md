@@ -8,7 +8,6 @@ flowchart LR
     EXT[Extension<br/>MV3 service worker]
   end
   EXT <-- stdio, length-prefixed JSON --> NH[tmdm-native-host]
-  CLI[CLI / MCP client] --> NH
   NH -- HTTP 127.0.0.1:port, bearer token --> IPC
   subgraph APP[tmdm.exe: one process, lives in the tray]
     UI[React UI in WebView2] <-- invoke / events --> SHELL[Tauri shell]
@@ -32,7 +31,7 @@ flowchart LR
 |---|---|---|---|
 | `crates/engine` | `tm-engine` | Segmented HTTP/FTP, HLS/DASH, resume, limits. No UI, no database. | none of ours |
 | `crates/core` | `tm-core` | Manager, database, queues, scheduler, grabber, video, torrents, IPC | engine, native-host (lib) |
-| `crates/native-host` | `tm-native-host` | Browser bridge, MCP server, CLI, browser registration | none of ours |
+| `crates/native-host` | `tm-native-host` | Browser bridge, browser registration | none of ours |
 | `crates/testserver` | `tm-testserver` | Configurable HTTP/FTP server with faults | none of ours |
 | `app/src-tauri` | `tmdm-app` | Tauri shell: commands, events, windows, tray | core |
 | `app/src` | | React UI | |

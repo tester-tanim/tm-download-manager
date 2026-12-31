@@ -8,7 +8,6 @@
 
 mod capture;
 mod check;
-mod control;
 mod extract;
 mod grab;
 mod jobs;
@@ -1281,7 +1280,7 @@ impl Core {
 
     /// Settings › Statistics: totals of the downloads finished so far.
     pub fn statistics(&self) -> Result<crate::stats::Statistics> {
-        // Without the sites hidden from them (PR #380), for the page and for agents alike.
+        // Without the sites hidden from them (PR #380).
         let hidden = self.0.state.lock().settings.hidden_statistics_sites.clone();
         self.save_traffic();
         Ok(self.0.db.statistics_excluding(&hidden)?)
@@ -1981,8 +1980,6 @@ impl Core {
         s.video.ffmpeg_path = current.video.ffmpeg_path;
         // Imported preferences must never silently enable permanent deletion.
         s.video.remove_after_remux = false;
-        // Nor whether agents and scripts may control TM Download Manager (#232).
-        s.automation = current.automation;
         self.replace_settings(s)
     }
 

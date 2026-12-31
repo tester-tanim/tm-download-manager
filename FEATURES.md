@@ -130,11 +130,7 @@ Skipped at your request (2026-12-27).
 - [x] Browser continues the download if the app cannot take it
 
 ## H. AI agents and command line [8]
-- [ ] MCP server, off by default
-- [ ] CLI, off by default
-- [ ] add, list, get, wait, pause, resume, remove from list, queues, speed limit, statistics, show window
-- [ ] `--json` output
-- [ ] These commands never delete files
+Removed at the owner's request (2026-12-31): not needed.
 
 ## I. TM Send [9]
 - [ ] Send files, folders, text (LocalSend compatible)

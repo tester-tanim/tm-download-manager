@@ -2,9 +2,7 @@
 //!
 //! Binds `127.0.0.1:<random port>`, authenticates with a 256-bit bearer token and
 //! publishes `{port, token, pid, version, challenge}` in `ipc.json` (owner-only readable on
-//! Unix). The host forwards every browser message as `POST /v1/message`; its MCP server and
-//! commands for agents and scripts (#232) send theirs as `POST /v1/control`, kept apart so they
-//! never count as the browser extension.
+//! Unix). The host forwards every browser message as `POST /v1/message`.
 //!
 //! Before it sends anything, the host makes sure the server on that port is this app and not
 //! another program that took the port after TM Download Manager quit without removing `ipc.json`
@@ -29,13 +27,6 @@ pub type BoxFuture<T> = Pin<Box<dyn Future<Output = T> + Send>>;
 /// Something that answers browser messages (implemented by the manager).
 pub trait IpcHandler: Send + Sync + 'static {
     fn handle(&self, message: serde_json::Value) -> BoxFuture<serde_json::Value>;
-
-    /// Requests from agents and scripts (`/v1/control`, #232).
-    fn control(&self, _message: serde_json::Value) -> BoxFuture<serde_json::Value> {
-        Box::pin(async {
-            serde_json::json!({"ok": false, "error": {"code": "unsupported", "message": "not supported"}})
-        })
-    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -115,7 +106,6 @@ impl IpcServer {
         let app = Router::new()
             .route("/v1/health", get(health))
             .route("/v1/message", post(message))
-            .route("/v1/control", post(control))
             .layer(axum::middleware::from_fn_with_state(
                 port,
                 only_loopback_host,
@@ -271,21 +261,6 @@ async fn message(
         obj.entry("id").or_insert(id);
     }
     (StatusCode::OK, Json(reply))
-}
-
-/// `POST /v1/control`: a request from an agent or a script (#232), same token as `message`.
-async fn control(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    Json(body): Json<serde_json::Value>,
-) -> (StatusCode, Json<serde_json::Value>) {
-    if !authorized(&state, &headers) {
-        return (
-            StatusCode::UNAUTHORIZED,
-            Json(serde_json::json!({"ok": false, "error": "unauthorized"})),
-        );
-    }
-    (StatusCode::OK, Json(state.handler.control(body).await))
 }
 
 #[cfg(test)]

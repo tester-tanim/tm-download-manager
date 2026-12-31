@@ -26,8 +26,8 @@ milestone, not because its code is present.
 | 4 | Video and streams | MP4 and MP3 work; HLS (plain, AES-128) and DASH play | done |
 | 5 | Organising (rest of D) | Scheduled queue starts and stops on time; countdown cancels | done |
 | 6 | FTP (torrents skipped, asked 2026-12-27) | Multi-connection FTP resumes | done |
-| 7 | After download (E) | Each archive type extracts; zip-slip is blocked | |
-| 8 | AI agents and CLI | Every command works; all refused while off | |
+| 7 | After download (E) | Each archive type extracts; zip-slip is blocked | done |
+| 8 | AI agents and CLI | Dropped at the owner's request (2026-12-31) | removed |
 | 9 | TM Send | Transfers both ways with the LocalSend phone app | |
 | 10 | Polish | 5,000 items scroll smoothly; Bangla and RTL not clipped | |
 | 11 | Release | Clean Windows 11 installs, updates, uninstalls | |
@@ -36,7 +36,8 @@ Milestones 0 to 3 are the usable download manager. Later ones start only after t
 
 ## Next step
 
-Milestone 8 (AI agents and the command line). Milestone 7 (after download, E) is built and
+Milestone 9 (TM Send). Milestone 8 (AI agents and the command line) was dropped at the owner's
+request and its code removed. Milestone 7 (after download, E) is built and
 tested. Milestone 6 was FTP only: torrents are skipped at the owner's request. The items under "Not verified yet" below still need checking before a release. In-app
 updates (J) are built, but installing one is still to be tried (see "Not verified yet (updates)").
 
