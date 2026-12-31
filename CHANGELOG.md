@@ -2,6 +2,25 @@
 
 One `## x.y.z` section for each release, with `### What's new` and `### Fixed`. The section becomes the release notes on GitHub and the notes the app shows before updating. The Release workflow fails without it.
 
+## 0.2.0
+
+### What's new
+
+- A new icon: "TM" on a teal tile, for the app, tray, installers and browser extension.
+- Queues: your own queues, each with its number of downloads at once and speed limit. Move downloads between queues and up and down inside one.
+- Schedules: start a queue once, every day or on chosen days, stop it at a set time, and wake the computer to start.
+- When a queue finishes: play a sound, exit, lock, sleep, hibernate, shut down or run a command, after a 30-second countdown you can cancel.
+- Batch download from a pasted list or a pattern such as `file[001-100].zip`.
+- Site grabber: finds files on a website by depth, pages to visit and file type, with a login, robots.txt and saved projects.
+- Statistics: today, 7 days, 30 days and all time, top sites, categories, the live speed and what was received each day.
+- A link checker, folder rules by site, and a clipboard monitor setting.
+- Import lists from other download managers (address lists, IDM `.ef2`, aria2, CSV, web pages) and export yours as CSV or JSON.
+
+### Fixed
+
+- Downloads added at the same moment keep their order in the list.
+- A download that has just started no longer shows "Retrying" for a moment.
+
 ## 0.1.0
 
 ### What's new

@@ -146,11 +146,13 @@ pub enum CoreEvent {
         queue_id: String,
         name: String,
     },
-    /// A post-queue power action will run after `seconds` unless cancelled.
+    /// A finish action (power, exit, command) runs after `seconds` unless cancelled.
     PostActionPending {
         action: PostAction,
         seconds: u32,
     },
+    /// The countdown ended: the action was cancelled or is running.
+    PostActionCleared,
     /// What happens once every download is done (#467); `None` = nothing.
     WhenDoneChanged(PostAction),
     PlaySound {
@@ -170,7 +172,7 @@ pub enum CoreEvent {
     OpenTorrent {
         source: String,
     },
-    ClipboardUrls(Vec<String>),
+    #[serde(rename_all = "camelCase")]
     Grabber {
         project_id: String,
         event: crate::grabber::GrabberEvent,

@@ -9,6 +9,7 @@ mod tray;
 mod update;
 mod windows;
 
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
@@ -23,6 +24,9 @@ use tm_core::settings::{Settings, Theme};
 
 /// The argument Windows starts the app with at logon: stay in the tray.
 const BACKGROUND: &str = "--background";
+
+/// The id of the countdown window: there is one at a time.
+const COUNTDOWN: &str = "action";
 
 /// Longest the app waits for downloads to be saved while Windows is shutting down.
 const SHUTDOWN_WAIT: Duration = Duration::from_secs(4);
@@ -161,6 +165,24 @@ fn handle(app: &AppHandle, core: &Core, event: &CoreEvent) {
                 core.cancel_batch(&batch.id);
             }
         }
+        CoreEvent::PostActionPending { .. } => {
+            if let Err(e) = windows::open(app, windows::View::Countdown, COUNTDOWN) {
+                // Without a window it can't be cancelled, so it doesn't happen.
+                tracing::warn!("countdown window: {e}");
+                core.cancel_post_action();
+            }
+        }
+        CoreEvent::PostActionCleared => {
+            let label = windows::label(windows::View::Countdown, COUNTDOWN);
+            if let Some(window) = app.get_webview_window(&label) {
+                let _ = window.destroy();
+            }
+        }
+        CoreEvent::PlaySound { kind } if kind == "queue" => {
+            let file = core.settings().sounds.custom_queue;
+            let file = Some(Path::new(&file)).filter(|f| f.is_file());
+            tm_core::platform::play_sound(file);
+        }
         _ => {}
     }
 }
@@ -250,6 +272,24 @@ fn main() {
             commands::cancel_capture,
             commands::get_batch,
             commands::confirm_batch,
+            commands::batch_from_text,
+            commands::upsert_queue,
+            commands::delete_queue,
+            commands::start_queue,
+            commands::stop_queue,
+            commands::assign_to_queue,
+            commands::move_in_queue,
+            commands::next_runs,
+            commands::pending_post_action,
+            commands::cancel_post_action,
+            commands::statistics,
+            commands::clear_statistics,
+            commands::check_links,
+            commands::grabber_projects,
+            commands::start_grabber,
+            commands::stop_grabber,
+            commands::delete_grabber_project,
+            commands::download_grabbed,
             commands::reprobe_capture,
             commands::start_items,
             commands::pause_items,
@@ -326,6 +366,8 @@ fn main() {
                 app.state::<Core>().cancel_batch(id);
             } else if let Some(id) = windows::id_of(windows::View::Video, window.label()) {
                 app.state::<Core>().cancel_video(id);
+            } else if windows::id_of(windows::View::Countdown, window.label()).is_some() {
+                app.state::<Core>().cancel_post_action();
             }
         })
         .build(tauri::generate_context!())

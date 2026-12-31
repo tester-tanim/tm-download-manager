@@ -395,6 +395,17 @@ pub struct Downloads {
     /// Extensions [`Self::open_when_finished`] opens ("pdf"), without dots. Programs and scripts
     /// are never opened, whatever is here (see [`never_opens`]).
     pub open_types: Vec<String>,
+    /// Downloads from these sites go to their own folders, before the category's.
+    pub site_folders: Vec<SiteFolder>,
+}
+
+/// A folder for the downloads of one site and its subdomains.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct SiteFolder {
+    /// "example.com" (an address pasted here counts by its host).
+    pub site: String,
+    pub folder: PathBuf,
 }
 
 impl Default for Downloads {
@@ -420,6 +431,7 @@ impl Default for Downloads {
             mark_of_the_web: true,
             open_when_finished: false,
             open_types: vec!["pdf".into()],
+            site_folders: Vec::new(),
         }
     }
 }

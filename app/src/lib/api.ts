@@ -20,6 +20,12 @@ import type {
   VideoDecision,
   VideoProbe,
   VideoRequest,
+  GrabberConfig,
+  GrabberProject,
+  LinkCheck,
+  PendingAction,
+  Queue,
+  Statistics,
 } from "./types.ts";
 
 export const api = {
@@ -62,6 +68,26 @@ export const api = {
   getBatch: (id: string) => invoke<Batch | null>("get_batch", { id }),
   confirmBatch: (id: string, urls: string[], mode: StartMode) =>
     invoke<void>("confirm_batch", { decision: { id, urls, mode } }),
+  batchFromText: (text: string) => invoke<void>("batch_from_text", { text }),
+  upsertQueue: (queue: Queue) => invoke<void>("upsert_queue", { queue }),
+  deleteQueue: (id: string) => invoke<void>("delete_queue", { id }),
+  startQueue: (id: string) => invoke<void>("start_queue", { id }),
+  stopQueue: (id: string) => invoke<void>("stop_queue", { id }),
+  assignToQueue: (ids: string[], queueId: string | null) => invoke<void>("assign_to_queue", { ids, queueId }),
+  moveInQueue: (ids: string[], delta: number) => invoke<void>("move_in_queue", { ids, delta }),
+  nextRuns: () => invoke<[string, string | null][]>("next_runs"),
+  pendingPostAction: () => invoke<PendingAction | null>("pending_post_action"),
+  cancelPostAction: () => invoke<void>("cancel_post_action"),
+  statistics: () => invoke<Statistics>("statistics"),
+  clearStatistics: () => invoke<void>("clear_statistics"),
+  checkLinks: (ids: string[]) => invoke<LinkCheck[]>("check_links", { ids }),
+  grabberProjects: () => invoke<GrabberProject[]>("grabber_projects"),
+  startGrabber: (projectId: string | null, name: string, config: GrabberConfig) =>
+    invoke<GrabberProject>("start_grabber", { projectId, name, config }),
+  stopGrabber: (id: string) => invoke<void>("stop_grabber", { id }),
+  deleteGrabberProject: (id: string) => invoke<void>("delete_grabber_project", { id }),
+  downloadGrabbed: (projectId: string, urls: string[], saveDir: string, keepStructure: boolean, mode: StartMode) =>
+    invoke<void>("download_grabbed", { projectId, urls, saveDir, keepStructure, mode }),
   integrationStatus: () => invoke<Integration>("integration_status"),
   repairIntegration: () => invoke<void>("repair_integration"),
   openVideoUrl: (url: string) => invoke<void>("open_video_url", { url }),
@@ -71,8 +97,8 @@ export const api = {
   cancelVideo: (id: string) => invoke<void>("cancel_video", { id }),
   videoFileName: (pageUrl: string, title: string, choice: VideoChoice, options: unknown) =>
     invoke<string>("video_file_name", { pageUrl, title, choice, options }),
-  videoFileExists: (saveDir: string | null, fileName: string, audio: boolean) =>
-    invoke<boolean>("video_file_exists", { saveDir, fileName, audio }),
+  videoFileExists: (pageUrl: string, saveDir: string | null, fileName: string, audio: boolean) =>
+    invoke<boolean>("video_file_exists", { pageUrl, saveDir, fileName, audio }),
   toolStatus: () => invoke<ToolStatus>("tool_status"),
   ensureTools: () => invoke<ToolStatus>("ensure_tools"),
   updateYtdlp: () => invoke<unknown>("update_ytdlp"),
@@ -98,3 +124,23 @@ export async function pickJsonToOpen(): Promise<string | null> {
 
 export const pickJsonToSave = (name: string) =>
   save({ defaultPath: name, filters: [{ name: "JSON", extensions: ["json"] }] });
+
+/** A download list: this app's JSON or CSV, or another download manager's. */
+export async function pickListToOpen(): Promise<string | null> {
+  const picked = await open({
+    filters: [
+      { name: "Download lists", extensions: ["json", "csv", "txt", "ef2", "html", "htm"] },
+      { name: "All files", extensions: ["*"] },
+    ],
+  });
+  return typeof picked === "string" ? picked : null;
+}
+
+export const pickListToSave = (name: string) =>
+  save({
+    defaultPath: name,
+    filters: [
+      { name: "JSON", extensions: ["json"] },
+      { name: "CSV (spreadsheet)", extensions: ["csv"] },
+    ],
+  });

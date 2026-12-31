@@ -8,6 +8,8 @@ use crate::scheduler;
 use anyhow::{Result, anyhow};
 use std::sync::Arc;
 use std::time::Duration;
+use tokio::time::Instant;
+use tokio_util::sync::CancellationToken;
 
 /// The one-time action after every download is done (#467).
 #[derive(Debug, Default)]
@@ -17,8 +19,27 @@ pub(crate) struct WhenDone {
     pub finished: bool,
 }
 
-/// Seconds the user gets to cancel a shutdown/sleep/hibernate after a queue finishes.
+/// Seconds the user gets to cancel a finish action (shut down, sleep, exit, a command, …).
 const POST_ACTION_GRACE_SECS: u32 = 30;
+
+/// Wake this long before a scheduled start, so the computer is up when it comes.
+const WAKE_EARLY_SECS: i64 = 30;
+
+/// A finish action waiting for its countdown.
+pub(crate) struct Countdown {
+    token: CancellationToken,
+    action: PostAction,
+    ends: Instant,
+}
+
+/// The wake-up set for the earliest scheduled start that asks for one.
+#[derive(Default)]
+pub(crate) struct Wake {
+    /// Unix seconds.
+    pub at: Option<i64>,
+    #[cfg(not(test))]
+    timer: platform::WakeTimer,
+}
 
 impl Core {
     // ----- categories ---------------------------------------------------------------------------
@@ -181,11 +202,16 @@ impl Core {
         let first = self.next_position(queue_id.as_deref());
         let running = queue_id.as_deref().is_some_and(|q| self.queue_running(q));
         for (pos, id) in (first..).zip(ids) {
+            let busy = self.0.state.lock().jobs.contains_key(id);
             self.with_item(id, |i| {
+                let moved = i.queue_id != queue_id;
                 i.queue_id = queue_id.clone();
                 i.position = pos;
                 if running && matches!(i.status, Status::Idle | Status::Paused) {
                     i.status = Status::Queued;
+                } else if moved && !running && !busy && i.status == Status::Queued {
+                    // It waited for its old queue; in this one it waits for this queue to start.
+                    i.status = Status::Idle;
                 }
             });
         }
@@ -391,19 +417,16 @@ impl Core {
             let mut stops = Vec::new();
             for q in &st.queues {
                 let due = scheduler::due(&q.schedule, prev, now);
-                if due.start && !q.running {
-                    starts.push(q.id.clone());
-                }
                 if due.stop && q.running {
                     stops.push((q.id.clone(), q.schedule.on_complete.clone()));
+                }
+                // Also when this tick stops it: one window ends as the next begins.
+                if due.start && (!q.running || due.stop) {
+                    starts.push(q.id.clone());
                 }
             }
             (starts, stops)
         };
-        for id in starts {
-            tracing::info!(queue = %id, "schedule: starting queue");
-            self.start_queue(&id);
-        }
         for (id, on_complete) in stops {
             tracing::info!(queue = %id, "schedule: stopping queue");
             self.stop_queue(&id);
@@ -413,10 +436,33 @@ impl Core {
                 tracing::info!(queue = %id, "schedule: finish action after the stop time");
                 self.run_post_action(on_complete);
             }
+            self.retire_once(&id);
+        }
+        for id in starts {
+            tracing::info!(queue = %id, "schedule: starting queue");
+            self.start_queue(&id);
         }
         self.admit();
         self.detect_finished_queues();
         self.check_all_done();
+        self.update_wake_timer();
+    }
+
+    /// Switches off a one-time schedule whose start has passed, once its run is over.
+    fn retire_once(&self, id: &str) {
+        let Some(mut q) = self.queues().into_iter().find(|q| q.id == id) else {
+            return;
+        };
+        let now = chrono::Local::now().naive_local();
+        if q.schedule.enabled
+            && q.schedule.once_date.is_some()
+            && scheduler::next_start(&q.schedule, now).is_none()
+        {
+            q.schedule.enabled = false;
+            if let Err(e) = self.upsert_queue(q) {
+                tracing::warn!("switch off a one-time schedule: {e}");
+            }
+        }
     }
 
     fn detect_finished_queues(&self) {
@@ -450,19 +496,17 @@ impl Core {
                 name: q.name.clone(),
             });
             let s = self.settings();
-            if s.sounds.enabled && s.sounds.on_queue_done {
+            // Once is enough when "play a sound" is the finish action too.
+            if s.sounds.enabled
+                && s.sounds.on_queue_done
+                && q.schedule.on_complete != PostAction::Sound
+            {
                 self.emit(CoreEvent::PlaySound {
                     kind: "queue".into(),
                 });
             }
-            if q.schedule.enabled || q.schedule.on_complete != PostAction::None {
-                self.run_post_action(q.schedule.on_complete.clone());
-            }
-            if q.schedule.once_date.is_some() {
-                let mut q2 = q.clone();
-                q2.schedule.enabled = false;
-                let _ = self.upsert_queue(q2);
-            }
+            self.run_post_action(q.schedule.on_complete.clone());
+            self.retire_once(&q.id);
         }
     }
 
@@ -528,7 +572,7 @@ impl Core {
         self.run_post_action(action);
     }
 
-    /// Run a post-queue action. Power actions wait for a grace period the user can cancel.
+    /// Runs a finish action. All but the sound wait for a countdown the user can cancel.
     pub fn run_post_action(&self, action: PostAction) {
         let _rt = crate::rt::enter();
         match action {
@@ -536,63 +580,92 @@ impl Core {
             PostAction::Sound => self.emit(CoreEvent::PlaySound {
                 kind: "queue".into(),
             }),
-            PostAction::Command(cmd) => {
-                if let Err(e) = platform::run_shell(&cmd) {
-                    tracing::warn!("post action command failed: {e}");
-                }
+            action => self.count_down(action),
+        }
+    }
+
+    fn count_down(&self, action: PostAction) {
+        let token = CancellationToken::new();
+        let grace = Duration::from_secs(u64::from(POST_ACTION_GRACE_SECS));
+        {
+            // One countdown at a time: publish the new one with its timer, so Cancel always
+            // means the one on screen.
+            let mut pending = self.0.countdown.lock();
+            let new = Countdown {
+                token: token.clone(),
+                action: action.clone(),
+                ends: Instant::now() + grace,
+            };
+            if let Some(previous) = pending.replace(new) {
+                previous.token.cancel();
             }
-            PostAction::Exit => self.emit(CoreEvent::ExitRequested),
-            power => {
-                let token = tokio_util::sync::CancellationToken::new();
-                {
-                    // The banner shows one countdown. Replace its timer and publish the
-                    // new action together so Cancel always targets the visible countdown.
-                    let mut pending = self.0.post_action_cancel.lock();
-                    if let Some(previous) = pending.replace(token.clone()) {
-                        previous.cancel();
-                    }
-                    self.emit(CoreEvent::PostActionPending {
-                        action: power.clone(),
-                        seconds: POST_ACTION_GRACE_SECS,
-                    });
-                }
-                let core = self.clone();
-                tokio::spawn(async move {
-                    tokio::select! {
-                        _ = token.cancelled() => tracing::info!("post action cancelled"),
-                        _ = tokio::time::sleep(Duration::from_secs(POST_ACTION_GRACE_SECS as u64)) => {
-                            core.checkpoint().await;
-                            {
-                                // Cancel or another countdown may have arrived during checkpoint.
-                                let mut pending = core.0.post_action_cancel.lock();
-                                if token.is_cancelled() {
-                                    return;
-                                }
-                                pending.take();
-                            }
-                            let a = match power {
-                                PostAction::Sleep => PowerAction::Sleep,
-                                PostAction::Hibernate => PowerAction::Hibernate,
-                                PostAction::Shutdown => PowerAction::Shutdown,
-                                _ => PowerAction::Lock,
-                            };
-                            #[cfg(test)]
-                            core.0.power_requests.lock().push(a);
-                            #[cfg(not(test))]
-                            if let Err(e) = platform::power(a) {
-                                tracing::error!("power action failed: {e}");
-                            }
+            self.emit(CoreEvent::PostActionPending {
+                action: action.clone(),
+                seconds: POST_ACTION_GRACE_SECS,
+            });
+        }
+        let core = self.clone();
+        tokio::spawn(async move {
+            tokio::select! {
+                _ = token.cancelled() => tracing::info!("finish action cancelled"),
+                _ = tokio::time::sleep(grace) => {
+                    core.checkpoint().await;
+                    {
+                        // Cancel or another countdown may have arrived during the checkpoint.
+                        let mut pending = core.0.countdown.lock();
+                        if token.is_cancelled() {
+                            return;
                         }
+                        pending.take();
+                        core.emit(CoreEvent::PostActionCleared);
                     }
-                });
+                    core.perform(action);
+                }
             }
+        });
+    }
+
+    fn perform(&self, action: PostAction) {
+        let power = match action {
+            PostAction::Command(command) => {
+                if let Err(e) = platform::run_shell(&command) {
+                    tracing::warn!("finish command failed: {e}");
+                }
+                return;
+            }
+            PostAction::Exit => return self.emit(CoreEvent::ExitRequested),
+            PostAction::Sleep => PowerAction::Sleep,
+            PostAction::Hibernate => PowerAction::Hibernate,
+            PostAction::Shutdown => PowerAction::Shutdown,
+            PostAction::Lock => PowerAction::Lock,
+            PostAction::None | PostAction::Sound => return,
+        };
+        #[cfg(test)]
+        self.0.power_requests.lock().push(power);
+        #[cfg(not(test))]
+        if let Err(e) = platform::power(power) {
+            tracing::error!("power action failed: {e}");
         }
     }
 
     pub fn cancel_post_action(&self) {
-        if let Some(t) = self.0.post_action_cancel.lock().take() {
-            t.cancel();
+        let mut pending = self.0.countdown.lock();
+        if let Some(countdown) = pending.take() {
+            countdown.token.cancel();
+            self.emit(CoreEvent::PostActionCleared);
         }
+    }
+
+    /// The finish action counting down now, for the countdown window.
+    pub fn pending_post_action(&self) -> Option<PendingAction> {
+        self.0.countdown.lock().as_ref().map(|c| PendingAction {
+            action: c.action.clone(),
+            seconds: c
+                .ends
+                .saturating_duration_since(Instant::now())
+                .as_secs_f64()
+                .ceil() as u32,
+        })
     }
 
     /// Next scheduled start of each queue (for the scheduler UI) and OS wake timers.
@@ -610,19 +683,25 @@ impl Core {
             .collect()
     }
 
-    /// Register OS wake timers for schedules that ask for it.
-    pub fn arm_wake_timers(&self) {
-        let now = chrono::Local::now();
-        for q in self
+    /// Keeps the wake-up set for the earliest scheduled start that asks for one.
+    pub(crate) fn update_wake_timer(&self) {
+        let now = chrono::Local::now().naive_local();
+        let next = self
             .queues()
             .iter()
-            .filter(|q| q.schedule.enabled && q.schedule.wake)
-        {
-            if let Some(next) = scheduler::next_start(&q.schedule, now.naive_local())
-                && let Some(local) = next.and_local_timezone(chrono::Local).single()
-            {
-                let _ = platform::schedule_wake(local.timestamp() - 30);
-            }
+            .filter(|q| q.schedule.wake)
+            .filter_map(|q| scheduler::next_start(&q.schedule, now))
+            .filter_map(|t| t.and_local_timezone(chrono::Local).earliest())
+            .map(|t| t.timestamp() - WAKE_EARLY_SECS)
+            .min();
+        let mut wake = self.0.wake.lock();
+        if wake.at == next {
+            return;
+        }
+        wake.at = next;
+        #[cfg(not(test))]
+        if let Err(e) = wake.timer.set(next) {
+            tracing::warn!("wake the computer for the schedule: {e}");
         }
     }
 }
@@ -731,5 +810,127 @@ mod tests {
         core.stop_queue("main");
         core.queue_tick();
         assert!(!finish_action_ran(&mut rx).await, "no finish action");
+    }
+
+    /// Waits, in real time, for a command started by the countdown to write `marker`.
+    fn appears(marker: &Path) -> bool {
+        for _ in 0..50 {
+            if marker.exists() {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        false
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_finish_command_waits_for_the_countdown_and_can_be_cancelled() {
+        let tmp = tempfile::tempdir().unwrap();
+        let core = core_in(tmp.path()).await;
+        let marker = tmp.path().join("ran.txt");
+        let command = PostAction::Command(format!("echo ran> \"{}\"", marker.display()));
+        core.run_post_action(command.clone());
+        let pending = core.pending_post_action().expect("counting down");
+        assert_eq!(pending.action, command);
+        assert_eq!(pending.seconds, POST_ACTION_GRACE_SECS);
+        core.cancel_post_action();
+        assert_eq!(core.pending_post_action(), None);
+        tokio::time::sleep(Duration::from_secs(60)).await;
+        std::thread::sleep(Duration::from_millis(500));
+        assert!(!marker.exists(), "a cancelled command ran");
+
+        core.run_post_action(command);
+        tokio::time::sleep(Duration::from_secs(u64::from(POST_ACTION_GRACE_SECS) - 1)).await;
+        assert!(!marker.exists(), "it ran before the countdown ended");
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        assert!(appears(&marker));
+        assert_eq!(core.pending_post_action(), None);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn exit_waits_for_the_countdown_too() {
+        let tmp = tempfile::tempdir().unwrap();
+        let core = core_in(tmp.path()).await;
+        let mut rx = core.subscribe();
+        core.run_post_action(PostAction::Exit);
+        tokio::time::sleep(Duration::from_secs(u64::from(POST_ACTION_GRACE_SECS) + 1)).await;
+        let mut seen = Vec::new();
+        while let Ok(event) = rx.try_recv() {
+            match event {
+                CoreEvent::PostActionPending { .. } => seen.push("pending"),
+                CoreEvent::PostActionCleared => seen.push("cleared"),
+                CoreEvent::ExitRequested => seen.push("exit"),
+                _ => {}
+            }
+        }
+        assert_eq!(seen, ["pending", "cleared", "exit"]);
+    }
+
+    #[tokio::test]
+    async fn moving_a_waiting_download_stops_it_waiting() {
+        let tmp = tempfile::tempdir().unwrap();
+        let core = core_in(tmp.path()).await;
+        let entry = crate::manager::NewItem {
+            url: "http://127.0.0.1:9/a.bin".into(),
+            ..Default::default()
+        };
+        let id = core
+            .add_items(vec![entry], crate::manager::StartMode::Later)
+            .unwrap()[0]
+            .id
+            .clone();
+        let ids = std::slice::from_ref(&id);
+        core.with_item(&id, |i| {
+            i.queue_id = Some("main".into());
+            i.status = Status::Queued;
+        });
+        core.assign_to_queue(ids, None);
+        assert_eq!(core.item(&id).unwrap().status, Status::Idle);
+    }
+
+    #[tokio::test]
+    async fn a_one_time_schedule_switches_off_once_its_start_has_passed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let core = core_in(tmp.path()).await;
+        let now = chrono::Local::now().naive_local();
+        let schedule = |date: chrono::NaiveDateTime| Schedule {
+            enabled: true,
+            start_time: Some("10:00".into()),
+            once_date: Some(date.format("%Y-%m-%d").to_string()),
+            ..Default::default()
+        };
+        let mut main = core.queues().into_iter().find(|q| q.id == "main").unwrap();
+        main.schedule = schedule(now + chrono::Duration::days(2));
+        core.upsert_queue(main.clone()).unwrap();
+        core.retire_once("main");
+        assert!(core.queues()[0].schedule.enabled, "not started yet");
+        main.schedule = schedule(now - chrono::Duration::days(2));
+        core.upsert_queue(main).unwrap();
+        core.retire_once("main");
+        assert!(!core.queues()[0].schedule.enabled);
+    }
+
+    #[tokio::test]
+    async fn the_wake_up_is_set_for_the_next_start_that_asks_for_it() {
+        let tmp = tempfile::tempdir().unwrap();
+        let core = core_in(tmp.path()).await;
+        let at = chrono::Local::now() + chrono::Duration::hours(2);
+        let mut main = core.queues().into_iter().find(|q| q.id == "main").unwrap();
+        main.schedule = Schedule {
+            enabled: true,
+            start_time: Some(at.format("%H:%M").to_string()),
+            wake: true,
+            ..Default::default()
+        };
+        core.upsert_queue(main.clone()).unwrap();
+        core.update_wake_timer();
+        let set = core.0.wake.lock().at.expect("a wake-up");
+        // The start's minute, less the margin.
+        let start = at.timestamp() - at.timestamp() % 60;
+        assert_eq!(set, start - WAKE_EARLY_SECS);
+        main.schedule.wake = false;
+        core.upsert_queue(main).unwrap();
+        core.update_wake_timer();
+        assert_eq!(core.0.wake.lock().at, None);
     }
 }

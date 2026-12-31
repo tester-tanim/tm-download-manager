@@ -6,6 +6,9 @@ import { run, useStore } from "../lib/store.ts";
 import type { Category, Item, ItemPatch } from "../lib/types.ts";
 import { Check, Dialog, Field } from "./common.tsx";
 
+/** An address with a range to write out: `file[001-100].zip`, `[a-z]`, `[1-10:2]`. */
+const PATTERN = /^(?:https?|ftps?):\/\/\S*\[(?:\d+-\d+|[a-z]-[a-z])(?::\d+)?\]/i;
+
 export function AddUrl({ initial, onClose }: { initial: string; onClose: () => void }) {
   const [url, setUrl] = useState(initial);
   const [login, setLogin] = useState(false);
@@ -13,9 +16,15 @@ export function AddUrl({ initial, onClose }: { initial: string; onClose: () => v
   const [password, setPassword] = useState("");
   const [checksum, setChecksum] = useState("");
   const [invalid, setInvalid] = useState(false);
+  const [expand, setExpand] = useState(true);
+  const pattern = PATTERN.test(url.trim());
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    if (pattern && expand) {
+      void run(api.batchFromText(url.trim())).then((ok) => ok && onClose());
+      return;
+    }
     const [link] = linksIn(url.trim());
     if (!link) {
       setInvalid(true);
@@ -39,20 +48,26 @@ export function AddUrl({ initial, onClose }: { initial: string; onClose: () => v
           <input autoFocus value={url} onChange={(e) => (setUrl(e.target.value), setInvalid(false))} />
         </Field>
         {invalid && <span className="error">{t("add.invalid")}</span>}
-        <Check label={t("add.login")} checked={login} onChange={setLogin} />
-        {login && (
-          <div className="inline">
-            <Field label={t("add.username")}>
-              <input value={username} autoComplete="off" onChange={(e) => setUsername(e.target.value)} />
+        {/* Off: the brackets are part of the file's own name. */}
+        {pattern && <Check label={t("add.pattern")} checked={expand} onChange={setExpand} />}
+        {!(pattern && expand) && (
+          <>
+            <Check label={t("add.login")} checked={login} onChange={setLogin} />
+            {login && (
+              <div className="inline">
+                <Field label={t("add.username")}>
+                  <input value={username} autoComplete="off" onChange={(e) => setUsername(e.target.value)} />
+                </Field>
+                <Field label={t("add.password")}>
+                  <input type="password" value={password} autoComplete="off" onChange={(e) => setPassword(e.target.value)} />
+                </Field>
+              </div>
+            )}
+            <Field label={t("add.checksum")}>
+              <input value={checksum} placeholder={t("add.checksumHint")} onChange={(e) => setChecksum(e.target.value)} />
             </Field>
-            <Field label={t("add.password")}>
-              <input type="password" value={password} autoComplete="off" onChange={(e) => setPassword(e.target.value)} />
-            </Field>
-          </div>
+          </>
         )}
-        <Field label={t("add.checksum")}>
-          <input value={checksum} placeholder={t("add.checksumHint")} onChange={(e) => setChecksum(e.target.value)} />
-        </Field>
         <div className="actions">
           <button type="button" className="button" onClick={onClose}>
             {t("common.cancel")}

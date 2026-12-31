@@ -5,13 +5,17 @@ import { api } from "./lib/api.ts";
 import { formatBytes, formatSpeed } from "./lib/format.ts";
 import { isRunning, linksIn, NO_FILTERS, visibleItems } from "./lib/list.ts";
 import { run, useStore } from "./lib/store.ts";
-import type { Category, Item } from "./lib/types.ts";
+import type { Category, Item, Queue } from "./lib/types.ts";
 import { ContextMenu, type MenuEntry } from "./views/ContextMenu.tsx";
 import { DetailsPane } from "./views/Details.tsx";
 import { AddUrl, CategoryDialog, DeleteDialog, Properties } from "./views/dialogs.tsx";
 import { DownloadTable } from "./views/DownloadTable.tsx";
+import { GrabberDialog } from "./views/Grabber.tsx";
+import { NEW_QUEUE, QueueBar, QueueDialog } from "./views/Queues.tsx";
 import { SettingsDialog } from "./views/SettingsDialog.tsx";
 import { Sidebar } from "./views/Sidebar.tsx";
+import { StatisticsDialog } from "./views/Statistics.tsx";
+import { BatchDialog, LinkCheckDialog } from "./views/Tools.tsx";
 import { UpdateDialog } from "./views/Update.tsx";
 
 type Open =
@@ -21,6 +25,9 @@ type Open =
   | { kind: "category"; category: Category | null }
   | { kind: "settings" }
   | { kind: "update" }
+  | { kind: "queue"; queue: Queue }
+  | { kind: "batch" | "grabber" | "statistics" }
+  | { kind: "check"; ids: string[] }
   | null;
 
 const canStart = (i: Item) => !i.trashed && i.status !== "completed" && !isRunning(i.status);
@@ -43,6 +50,7 @@ export function App() {
   const anchor = useStore((s) => s.anchor);
   const settings = useStore((s) => s.settings);
   const update = useStore((s) => s.update);
+  const queues = useStore((s) => s.queues);
   const error = useStore((s) => s.error);
   const [dialog, setDialog] = useState<Open>(null);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
@@ -58,6 +66,8 @@ export function App() {
   const chosen = useMemo(() => visible.filter((i) => selected.has(i.id)), [visible, selected]);
   // The details follow the row last clicked, unless it has left the list (deleted, filtered out).
   const focused = chosen.some((i) => i.id === anchor) ? anchor : (chosen[0]?.id ?? null);
+
+  const queue = section.kind === "queue" ? queues.find((q) => q.id === section.id) : undefined;
 
   const startable = chosen.filter(canStart);
   const pausable = chosen.filter(canPause);
@@ -152,7 +162,25 @@ export function App() {
         action: () => chosen.forEach((i) => void run(api.updateItem(i.id, { priority: value }))),
       });
     }
+    out.push("separator", { heading: t("menu.queue") });
+    for (const q of queues) {
+      out.push({
+        label: q.name,
+        checked: chosen.every((i) => i.queueId === q.id),
+        action: () => void run(api.assignToQueue(ids(chosen), q.id)),
+      });
+    }
+    out.push({
+      label: t("menu.noQueue"),
+      checked: chosen.every((i) => i.queueId === null),
+      action: () => void run(api.assignToQueue(ids(chosen), null)),
+    });
+    if (queue) {
+      out.push({ label: t("menu.moveUp"), action: () => void run(api.moveInQueue(ids(chosen), -1)) });
+      out.push({ label: t("menu.moveDown"), action: () => void run(api.moveInQueue(ids(chosen), 1)) });
+    }
     out.push("separator");
+    out.push({ label: t("menu.checkLinks"), action: () => setDialog({ kind: "check", ids: ids(chosen) }) });
     out.push({ label: t("menu.delete"), action: () => askDelete(chosen) });
     out.push({ label: t("menu.removeCompleted"), action: () => void run(api.removeCompleted()) });
     return out;
@@ -214,9 +242,14 @@ export function App() {
         </button>
       </header>
 
-      <Sidebar onCategory={(category) => setDialog({ kind: "category", category })} />
+      <Sidebar
+        onCategory={(category) => setDialog({ kind: "category", category })}
+        onNewQueue={() => setDialog({ kind: "queue", queue: NEW_QUEUE })}
+        onTool={(tool) => setDialog({ kind: tool })}
+      />
 
       <main className="main">
+        {queue && <QueueBar queue={queue} onSettings={() => setDialog({ kind: "queue", queue })} />}
         {showFilters && (
           <div className="toolbar">
             <label className="inline">
@@ -290,6 +323,11 @@ export function App() {
       {dialog?.kind === "category" && <CategoryDialog category={dialog.category} onClose={() => setDialog(null)} />}
       {dialog?.kind === "settings" && <SettingsDialog onClose={() => setDialog(null)} />}
       {dialog?.kind === "update" && <UpdateDialog onClose={() => setDialog(null)} />}
+      {dialog?.kind === "queue" && <QueueDialog queue={dialog.queue} onClose={() => setDialog(null)} />}
+      {dialog?.kind === "batch" && <BatchDialog onClose={() => setDialog(null)} />}
+      {dialog?.kind === "grabber" && <GrabberDialog onClose={() => setDialog(null)} />}
+      {dialog?.kind === "statistics" && <StatisticsDialog onClose={() => setDialog(null)} />}
+      {dialog?.kind === "check" && <LinkCheckDialog ids={dialog.ids} onClose={() => setDialog(null)} />}
       {error && (
         <div className="toast" role="alert">
           <span className="error">{error}</span>

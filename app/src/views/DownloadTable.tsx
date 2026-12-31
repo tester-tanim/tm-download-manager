@@ -84,6 +84,8 @@ const Row = memo(function Row({
 export function DownloadTable({ items, emptyText, onOpen, onMenu }: Props) {
   const parent = useRef<HTMLDivElement>(null);
   const sort = useStore((s) => s.sort);
+  // A queue keeps its own order.
+  const ordered = useStore((s) => s.section.kind === "queue");
   const selected = useStore((s) => s.selected);
   const anchor = useStore((s) => s.anchor);
   const rows = useVirtualizer({
@@ -129,7 +131,8 @@ export function DownloadTable({ items, emptyText, onOpen, onMenu }: Props) {
           <button
             key={key}
             role="columnheader"
-            aria-sort={sort.key === key ? (sort.descending ? "descending" : "ascending") : "none"}
+            aria-sort={!ordered && sort.key === key ? (sort.descending ? "descending" : "ascending") : "none"}
+            disabled={ordered}
             onClick={() =>
               useStore.setState({
                 sort: { key, descending: sort.key === key ? !sort.descending : key !== "fileName" },
@@ -137,7 +140,7 @@ export function DownloadTable({ items, emptyText, onOpen, onMenu }: Props) {
             }
           >
             {t(`col.${key}` as const)}
-            {sort.key === key && (sort.descending ? <ArrowDown size={12} /> : <ArrowUp size={12} />)}
+            {!ordered && sort.key === key && (sort.descending ? <ArrowDown size={12} /> : <ArrowUp size={12} />)}
           </button>
         ))}
       </div>

@@ -59,6 +59,26 @@ describe("visibleItems", () => {
     ]);
   });
 
+  it("shows a queue in the order it takes its downloads", () => {
+    const queued = [
+      item("second", { queueId: "main", position: 2 }),
+      item("first", { queueId: "main", position: 9, priority: 1 }),
+      item("third", { queueId: "main", position: 3 }),
+      item("elsewhere"),
+    ];
+    const order = visibleItems(queued, none, { kind: "queue", id: "main" }, "", NO_FILTERS, {
+      key: "fileName",
+      descending: false,
+    });
+    expect(order.map((i) => i.id)).toEqual(["first", "second", "third"]);
+  });
+
+  it("keeps a batch added at once in its order", () => {
+    const batch = [item("p1", { position: 1 }), item("p2", { position: 2 }), item("p3", { addedAt: 1001, position: 3 })];
+    const newest = visibleItems(batch, none, { kind: "all" }, "", NO_FILTERS, { key: "addedAt", descending: true });
+    expect(newest.map((i) => i.id)).toEqual(["p3", "p2", "p1"]);
+  });
+
   it("searches names and addresses, and applies filters", () => {
     const i = item("Report.pdf", { url: "https://files.example.org/x", size: 50, addedAt: 0 });
     expect(matches(i, "report example.org", NO_FILTERS, 0)).toBe(true);

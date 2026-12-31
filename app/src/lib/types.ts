@@ -86,7 +86,107 @@ export interface Queue {
   speedLimit: number;
   builtin: boolean;
   running: boolean;
+  position: number;
+  schedule: Schedule;
 }
+
+/** What happens once a queue (or everything) has finished. */
+export type PostAction =
+  | { type: "none" | "exit" | "sleep" | "hibernate" | "shutdown" | "lock" | "sound" }
+  | { type: "command"; value: string };
+
+export interface Schedule {
+  enabled: boolean;
+  /** "HH:MM", this computer's time. */
+  startTime: string | null;
+  stopTime: string | null;
+  /** 1 = Monday … 7 = Sunday; empty = every day. */
+  days: number[];
+  /** Once on this day ("YYYY-MM-DD") instead of repeating. */
+  onceDate: string | null;
+  retryFailed: boolean;
+  onComplete: PostAction;
+  wake: boolean;
+}
+
+/** A finish action counting down. */
+export interface PendingAction {
+  action: PostAction;
+  seconds: number;
+}
+
+/** Files and bytes of one day, site or category. */
+export interface Total {
+  key: string;
+  files: number;
+  bytes: number;
+}
+
+export interface Statistics {
+  days: Total[];
+  hosts: Total[];
+  categories: Total[];
+  total: Total;
+  /** Bytes received per day, finished or not. */
+  traffic: Total[];
+}
+
+export type LinkState = "ok" | "changed" | "login" | "gone" | "refused" | "failed" | "notChecked";
+
+export interface LinkCheck {
+  id: string;
+  fileName: string;
+  state: LinkState;
+  size: number | null;
+  message: string;
+}
+
+export type GrabberScope = "sameHost" | "sameDomain" | "subPath" | "any";
+
+export interface GrabberLogin {
+  username: string;
+  password: string;
+  /** A password is saved; it isn't sent to the window. */
+  hasPassword?: boolean;
+  formUrl: string | null;
+  formFields: [string, string][];
+}
+
+export interface GrabberConfig {
+  startUrl: string;
+  depth: number;
+  scope: GrabberScope;
+  extensions: string[];
+  includeEmbedded: boolean;
+  filesAnyHost: boolean;
+  exclude: string[];
+  respectRobots: boolean;
+  login: GrabberLogin | null;
+}
+
+export interface FoundFile {
+  url: string;
+  fileName: string;
+  size: number | null;
+  mime: string | null;
+  referer: string;
+  depth: number;
+}
+
+export interface GrabberProject {
+  id: string;
+  name: string;
+  config: Partial<GrabberConfig>;
+  results: { files: FoundFile[]; pages: number; running: boolean };
+  createdAt: number;
+  updatedAt: number;
+}
+
+export type GrabberEvent =
+  | { type: "pageVisited"; url: string; depth: number; pages: number; queued: number }
+  | { type: "fileFound"; file: FoundFile }
+  | { type: "pageError"; url: string; error: string }
+  | { type: "finished"; pages: number; files: number; cancelled: boolean };
 
 export interface Activity {
   id: number;
@@ -135,8 +235,15 @@ export interface VideoSettings {
   audioOnly: boolean;
 }
 
+export interface SiteFolder {
+  site: string;
+  folder: string;
+}
+
 export interface Settings {
+  grabber: { defaultDepth: number; maxPages: number; concurrentRequests: number; respectRobots: boolean };
   video: VideoSettings;
+  clipboard: { monitor: boolean; ask: boolean };
   capture: {
     enabled: boolean;
     extensions: string[];
@@ -179,6 +286,7 @@ export interface Settings {
     useServerTimestamp: boolean;
     markOfTheWeb: boolean;
     verifyChecksums: boolean;
+    siteFolders: SiteFolder[];
   };
   connection: {
     userAgent: string;
@@ -390,4 +498,7 @@ export type CoreEvent =
   | { type: "completed"; payload: Item }
   | { type: "failed"; payload: Item }
   | { type: "toolsProgress"; payload: ToolProgress }
-  | { type: "notify"; payload: { title: string; body: string } };
+  | { type: "notify"; payload: { title: string; body: string } }
+  | { type: "grabber"; payload: { projectId: string; event: GrabberEvent } }
+  | { type: "postActionPending"; payload: PendingAction }
+  | { type: "postActionCleared" };

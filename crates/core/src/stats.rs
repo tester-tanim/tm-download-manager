@@ -49,12 +49,14 @@ pub struct Statistics {
     /// Every category, most first.
     pub categories: Vec<Total>,
     pub total: Total,
+    /// Bytes received each day, finished or not (`files` is 0), oldest first.
+    pub traffic: Vec<Total>,
 }
 
 /// How many sites the statistics list.
 pub const TOP_HOSTS: usize = 8;
 
-fn local_day(ms: Timestamp) -> String {
+pub(crate) fn local_day(ms: Timestamp) -> String {
     Local
         .timestamp_millis_opt(ms)
         .earliest()

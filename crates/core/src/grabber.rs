@@ -15,6 +15,8 @@ use std::time::Duration;
 use tokio::sync::mpsc;
 use url::Url;
 
+use crate::robots::{self, Rules};
+
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(rename_all = "camelCase")]
 pub enum Scope {
@@ -50,6 +52,8 @@ pub struct GrabberConfig {
     pub login: Option<Login>,
     pub user_agent: String,
     pub cookies: String,
+    /// Leave out what the site's robots.txt asks crawlers not to fetch.
+    pub respect_robots: bool,
 }
 
 impl Default for GrabberConfig {
@@ -68,9 +72,18 @@ impl Default for GrabberConfig {
             login: None,
             user_agent: String::new(),
             cookies: String::new(),
+            respect_robots: true,
         }
     }
 }
+
+/// A fresh HTTP client builder that reaches sites as Settings say (proxy, network adapter).
+pub type Network = Arc<dyn Fn() -> reqwest::ClientBuilder + Send + Sync>;
+
+/// How much of a page is read for links; the rest of a larger one is left.
+const MAX_PAGE_BYTES: usize = 10 << 20;
+
+const DISALLOWED: &str = "The site's robots.txt doesn't allow it";
 
 /// Credentials for sites that need them: HTTP auth or a form post performed first.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
@@ -122,6 +135,136 @@ const HTML_EXTENSIONS: &[&str] = &[
     "html", "htm", "php", "asp", "aspx", "jsp", "shtml", "cgi", "",
 ];
 
+/// This computer or the local network, by address or by a name only they answer to.
+fn is_local(url: &Url) -> bool {
+    let v4 = |ip: std::net::Ipv4Addr| {
+        ip.is_loopback() || ip.is_private() || ip.is_link_local() || ip.is_unspecified()
+    };
+    match url.host() {
+        Some(url::Host::Ipv4(ip)) => v4(ip),
+        Some(url::Host::Ipv6(ip)) => {
+            ip.is_loopback()
+                || ip.is_unspecified()
+                || ip.is_unicast_link_local()
+                || ip.is_unique_local()
+                || ip.to_ipv4_mapped().is_some_and(v4)
+        }
+        Some(url::Host::Domain(name)) => {
+            let name = name.trim_end_matches('.').to_ascii_lowercase();
+            !name.contains('.')
+                || [".local", ".localhost", ".lan", ".home.arpa"]
+                    .iter()
+                    .any(|end| name.ends_with(end))
+        }
+        None => false,
+    }
+}
+
+/// A public site may not send the crawler to this computer or the local network (a router's
+/// settings page answers a plain GET too). A local start may: it was the user's pick.
+fn reachable(start: &Url, url: &Url) -> bool {
+    !is_local(url) || is_local(start)
+}
+
+/// The client of one crawl: redirects are held to [`reachable`] before they are followed.
+fn client_for(
+    network: &Network,
+    start: &Url,
+    user_agent: &str,
+    timeout: Duration,
+) -> reqwest::Result<reqwest::Client> {
+    let start = start.clone();
+    let user_agent = if user_agent.is_empty() {
+        crate::DEFAULT_USER_AGENT
+    } else {
+        user_agent
+    };
+    network()
+        .user_agent(user_agent)
+        .cookie_store(true)
+        .timeout(timeout)
+        .redirect(reqwest::redirect::Policy::custom(move |attempt| {
+            if attempt.previous().len() >= 10 {
+                attempt.error("too many redirects")
+            } else if !reachable(&start, attempt.url()) {
+                attempt.error("a redirect to this computer or the local network")
+            } else {
+                attempt.follow()
+            }
+        }))
+        .build()
+}
+
+/// At most `limit` bytes of a response's body.
+async fn read_capped(mut resp: reqwest::Response, limit: usize) -> reqwest::Result<Vec<u8>> {
+    let mut body = Vec::new();
+    while let Some(chunk) = resp.chunk().await? {
+        let room = limit - body.len();
+        body.extend_from_slice(&chunk[..chunk.len().min(room)]);
+        if body.len() == limit {
+            break;
+        }
+    }
+    Ok(body)
+}
+
+/// A page's text, in the character set its `Content-Type` names (else UTF-8).
+async fn page_text(resp: reqwest::Response, content_type: &str) -> reqwest::Result<String> {
+    let encoding = content_type
+        .split_once("charset=")
+        .and_then(|(_, label)| {
+            let label = label
+                .split(';')
+                .next()
+                .unwrap_or("")
+                .trim()
+                .trim_matches('"');
+            encoding_rs::Encoding::for_label(label.as_bytes())
+        })
+        .unwrap_or(encoding_rs::UTF_8);
+    let body = read_capped(resp, MAX_PAGE_BYTES).await?;
+    Ok(encoding.decode(&body).0.into_owned())
+}
+
+/// robots.txt of each site asked, fetched once (RFC 9309).
+struct Robots {
+    client: reqwest::Client,
+    respect: bool,
+    sites: std::collections::HashMap<String, Rules>,
+}
+
+impl Robots {
+    async fn allows(&mut self, url: &Url) -> bool {
+        if !self.respect || !matches!(url.scheme(), "http" | "https") {
+            return true;
+        }
+        let site = url.origin().ascii_serialization();
+        if !self.sites.contains_key(&site) {
+            let rules = match url.join("/robots.txt") {
+                Ok(robots) => self.fetch(robots).await,
+                Err(_) => Rules::default(),
+            };
+            self.sites.insert(site.clone(), rules);
+        }
+        self.sites[&site].allows(url)
+    }
+
+    /// A missing file (4xx) allows everything; one that can't be had (5xx, no answer) allows
+    /// nothing.
+    async fn fetch(&self, url: Url) -> Rules {
+        match self.client.get(url).send().await {
+            Ok(resp) if resp.status().is_success() => {
+                match read_capped(resp, robots::MAX_BYTES).await {
+                    Ok(body) => Rules::parse(&String::from_utf8_lossy(&body)),
+                    Err(_) => Rules::nothing(),
+                }
+            }
+            Ok(resp) if resp.status().is_client_error() => Rules::default(),
+            _ => Rules::nothing(),
+        }
+    }
+}
+
 /// Handle to stop a running crawl.
 #[derive(Clone, Default)]
 pub struct CancelFlag(Arc<AtomicBool>);
@@ -130,8 +273,12 @@ impl CancelFlag {
     pub fn cancel(&self) {
         self.0.store(true, Ordering::Relaxed);
     }
-    fn is_cancelled(&self) -> bool {
+    pub(crate) fn is_cancelled(&self) -> bool {
         self.0.load(Ordering::Relaxed)
+    }
+    /// Whether both stop the same run.
+    pub(crate) fn same(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
     }
 }
 
@@ -244,6 +391,7 @@ pub fn extract_links(base: &Url, html: &str, include_embedded: bool) -> (Vec<Url
 /// Run a crawl to completion (or cancellation), streaming events to `tx`.
 pub async fn crawl(
     config: GrabberConfig,
+    network: Network,
     cancel: CancelFlag,
     tx: mpsc::UnboundedSender<GrabberEvent>,
 ) {
@@ -262,17 +410,12 @@ pub async fn crawl(
         });
         return;
     };
-    let ua = if config.user_agent.is_empty() {
-        crate::DEFAULT_USER_AGENT
-    } else {
-        &config.user_agent
-    };
-    let client = match reqwest::Client::builder()
-        .user_agent(ua)
-        .cookie_store(true)
-        .timeout(Duration::from_secs(30))
-        .build()
-    {
+    let client = match client_for(
+        &network,
+        &start,
+        &config.user_agent,
+        Duration::from_secs(30),
+    ) {
         Ok(c) => c,
         Err(e) => {
             send(GrabberEvent::PageError {
@@ -305,7 +448,8 @@ pub async fn crawl(
                 )
             })
             .collect();
-        if let Err(e) = client.post(form_url).form(&fields).send().await {
+        let answer = client.post(form_url).form(&fields).send().await;
+        if let Err(e) = answer.and_then(|r| r.error_for_status()) {
             send(GrabberEvent::PageError {
                 url: form_url.clone(),
                 error: format!("Login failed: {e}"),
@@ -326,10 +470,16 @@ pub async fn crawl(
         }
     };
     let excluded = |u: &Url| {
-        config
-            .exclude
-            .iter()
-            .any(|x| !x.is_empty() && u.as_str().contains(x.as_str()))
+        !reachable(&start, u)
+            || config
+                .exclude
+                .iter()
+                .any(|x| !x.is_empty() && u.as_str().contains(x.as_str()))
+    };
+    let mut robots = Robots {
+        client: client.clone(),
+        respect: config.respect_robots,
+        sites: Default::default(),
     };
 
     let mut seen_pages: HashSet<String> = HashSet::new();
@@ -342,7 +492,19 @@ pub async fn crawl(
 
     while !queue.is_empty() && !cancel.is_cancelled() && pages < config.max_pages {
         // Fetch a batch of pages concurrently, then process their links in order.
-        let batch: Vec<(Url, u32)> = (0..concurrency).filter_map(|_| queue.pop_front()).collect();
+        let mut batch: Vec<(Url, u32)> = Vec::new();
+        while batch.len() < concurrency
+            && let Some((url, depth)) = queue.pop_front()
+        {
+            if robots.allows(&url).await {
+                batch.push((url, depth));
+            } else {
+                send(GrabberEvent::PageError {
+                    url: url.to_string(),
+                    error: DISALLOWED.into(),
+                });
+            }
+        }
         let fetches = batch.into_iter().map(|(url, depth)| {
             let with_credentials = credentials_allowed(&start, &url);
             let mut req = client.get(url.clone());
@@ -367,7 +529,7 @@ pub async fn crawl(
                         return Ok::<_, reqwest::Error>((resp.url().clone(), None, ctype));
                     }
                     let final_url = resp.url().clone();
-                    let text = resp.text().await?;
+                    let text = page_text(resp, &ctype).await?;
                     Ok((final_url, Some(text), ctype))
                 }
                 .await;
@@ -422,7 +584,15 @@ pub async fn crawl(
                         {
                             continue;
                         }
-                        if seen_files.insert(file.to_string()) {
+                        if excluded(&file) || !seen_files.insert(file.to_string()) {
+                            continue;
+                        }
+                        if !robots.allows(&file).await {
+                            send(GrabberEvent::PageError {
+                                url: file.to_string(),
+                                error: DISALLOWED.into(),
+                            });
+                        } else {
                             files += 1;
                             let found = FoundFile {
                                 file_name: file_name(&file),
@@ -478,36 +648,32 @@ pub async fn crawl(
 /// `start` scopes the cookie: files on other hosts (`files_any_host`) get a plain HEAD.
 pub async fn fetch_sizes(
     files: Vec<FoundFile>,
+    network: &Network,
     user_agent: &str,
     cookies: &str,
-    start: Option<&Url>,
+    start: &Url,
+    cancel: &CancelFlag,
 ) -> Vec<FoundFile> {
-    let ua = if user_agent.is_empty() {
-        crate::DEFAULT_USER_AGENT
-    } else {
-        user_agent
-    };
-    let Ok(client) = reqwest::Client::builder()
-        .user_agent(ua)
-        .timeout(Duration::from_secs(15))
-        .build()
-    else {
+    let Ok(client) = client_for(network, start, user_agent, Duration::from_secs(15)) else {
         return files;
     };
     use futures_util::StreamExt;
     futures_util::stream::iter(files.into_iter().map(|mut f| {
         let client = client.clone();
         let cookies = cookies.to_string();
-        let start = start.cloned();
+        let start = start.clone();
+        let cancel = cancel.clone();
         async move {
+            if cancel.is_cancelled() {
+                return f;
+            }
             let mut req = client
                 .head(&f.url)
                 .header(reqwest::header::REFERER, &f.referer);
             let file_url = Url::parse(&f.url).ok();
-            let with_credentials = match (&start, &file_url) {
-                (Some(s), Some(u)) => credentials_allowed(s, u),
-                _ => false,
-            };
+            let with_credentials = file_url
+                .as_ref()
+                .is_some_and(|u| credentials_allowed(&start, u));
             if with_credentials && !cookies.is_empty() {
                 req = req.header(reqwest::header::COOKIE, cookies);
             }
@@ -534,6 +700,74 @@ pub async fn fetch_sizes(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// No proxy, any adapter.
+    fn direct() -> Network {
+        Arc::new(reqwest::Client::builder)
+    }
+
+    #[test]
+    fn a_public_site_never_reaches_the_local_network() {
+        let u = |s: &str| Url::parse(s).unwrap();
+        let public = u("https://example.com/");
+        for local in [
+            "http://127.0.0.1/",
+            "http://192.168.1.1/admin",
+            "http://10.0.0.1/",
+            "http://172.20.0.3/",
+            "http://169.254.169.254/latest",
+            "http://[::1]/",
+            "http://[fd00::1]/",
+            "http://[::ffff:192.168.0.1]/",
+            "http://localhost:8080/",
+            "http://router/",
+            "http://nas.local/",
+            "http://box.home.arpa/",
+        ] {
+            assert!(!reachable(&public, &u(local)), "{local}");
+            assert!(reachable(&u("http://192.168.1.5/"), &u(local)), "{local}");
+        }
+        assert!(reachable(&public, &u("https://cdn.example.net/a.zip")));
+        assert!(reachable(&public, &u("http://93.184.216.34/a.zip")));
+    }
+
+    #[tokio::test]
+    async fn robots_txt_is_followed_when_asked() {
+        use axum::{Router, response::Html, routing::get};
+        let app = Router::new()
+            .route("/robots.txt", get(|| async { "User-agent: *\nDisallow: /hidden" }))
+            .route(
+                "/",
+                get(|| async {
+                    Html(r#"<a href="/a.zip">a</a><a href="/hidden.zip">h</a><a href="/hidden/page.html">p</a>"#)
+                }),
+            )
+            .route("/hidden/page.html", get(|| async { Html(r#"<a href="/b.zip">b</a>"#) }));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let found = |respect_robots: bool| async move {
+            let (tx, mut rx) = mpsc::unbounded_channel();
+            let cfg = GrabberConfig {
+                start_url: format!("http://{addr}/"),
+                respect_robots,
+                fetch_sizes: false,
+                extensions: vec!["zip".into()],
+                ..Default::default()
+            };
+            crawl(cfg, direct(), CancelFlag::default(), tx).await;
+            let mut found = Vec::new();
+            while let Ok(ev) = rx.try_recv() {
+                if let GrabberEvent::FileFound { file } = ev {
+                    found.push(file.file_name);
+                }
+            }
+            found.sort();
+            found
+        };
+        assert_eq!(found(true).await, ["a.zip"]);
+        assert_eq!(found(false).await, ["a.zip", "b.zip", "hidden.zip"]);
+    }
 
     #[test]
     fn link_extraction_resolves_relative_and_base() {
@@ -580,7 +814,7 @@ mod tests {
             extensions: vec!["zip".into()],
             ..Default::default()
         };
-        crawl(cfg, CancelFlag::default(), tx).await;
+        crawl(cfg, direct(), CancelFlag::default(), tx).await;
         let mut found = Vec::new();
         while let Ok(ev) = rx.try_recv() {
             if let GrabberEvent::FileFound { file } = ev {
@@ -710,7 +944,7 @@ mod tests {
                 fetch_sizes: false,
                 ..Default::default()
             };
-            crawl(cfg, CancelFlag::default(), tx).await;
+            crawl(cfg, direct(), CancelFlag::default(), tx).await;
             let mut found = Vec::new();
             while let Ok(ev) = rx.try_recv() {
                 if let GrabberEvent::FileFound { file } = ev {
@@ -795,7 +1029,7 @@ mod tests {
             fetch_sizes: false,
             ..Default::default()
         };
-        crawl(cfg, CancelFlag::default(), tx).await;
+        crawl(cfg, direct(), CancelFlag::default(), tx).await;
         drop(rx);
         let seen = seen.lock().unwrap();
         assert_eq!(
@@ -827,9 +1061,11 @@ mod tests {
         };
         let out = fetch_sizes(
             vec![file("127.0.0.1", "own.zip"), file("localhost", "third.zip")],
+            &direct(),
             "",
             "session=SECRET",
-            Some(&start),
+            &start,
+            &CancelFlag::default(),
         )
         .await;
         assert_eq!(out.len(), 2);
@@ -843,5 +1079,87 @@ mod tests {
             "the third-party host must have been reached"
         );
         assert_eq!(seen.get("/third.zip").and_then(|c| c.as_deref()), None);
+    }
+
+    #[tokio::test]
+    async fn a_login_is_used_to_read_the_pages() {
+        use axum::{
+            Router,
+            http::{HeaderMap, StatusCode, header},
+            response::{Html, IntoResponse},
+            routing::{get, post},
+        };
+        const PAGE: &str = r#"<a href="/a.zip">a</a>"#;
+        // "u:p w" as HTTP basic authentication.
+        let basic = get(|headers: HeaderMap| async move {
+            match headers.get(header::AUTHORIZATION) {
+                Some(v) if v == "Basic dTpwIHc=" => Html(PAGE).into_response(),
+                _ => StatusCode::UNAUTHORIZED.into_response(),
+            }
+        });
+        let form = post(|body: String| async move {
+            if body == "name=u&secret=p+w" {
+                ([(header::SET_COOKIE, "session=1; Path=/")], "welcome").into_response()
+            } else {
+                StatusCode::FORBIDDEN.into_response()
+            }
+        });
+        let members = get(|headers: HeaderMap| async move {
+            match headers.get(header::COOKIE) {
+                Some(v) if v == "session=1" => Html(PAGE).into_response(),
+                _ => StatusCode::UNAUTHORIZED.into_response(),
+            }
+        });
+        let site = Router::new()
+            .route("/basic", basic)
+            .route("/login", form)
+            .route("/members", members);
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(listener, site).await.unwrap() });
+
+        // The files found and the pages that failed.
+        let run = |page: &'static str, login: Login| async move {
+            let (tx, mut rx) = mpsc::unbounded_channel();
+            let cfg = GrabberConfig {
+                start_url: format!("http://{addr}/{page}"),
+                depth: 0,
+                fetch_sizes: false,
+                respect_robots: false,
+                login: Some(login),
+                ..Default::default()
+            };
+            crawl(cfg, direct(), CancelFlag::default(), tx).await;
+            let (mut files, mut errors) = (0, Vec::new());
+            while let Ok(ev) = rx.try_recv() {
+                match ev {
+                    GrabberEvent::FileFound { .. } => files += 1,
+                    GrabberEvent::PageError { url, .. } => errors.push(url),
+                    _ => {}
+                }
+            }
+            (files, errors)
+        };
+        let login = |password: &str, form: bool| Login {
+            username: "u".into(),
+            password: password.into(),
+            form_url: form.then(|| format!("http://{addr}/login")),
+            form_fields: vec![
+                ("name".into(), "{username}".into()),
+                ("secret".into(), "{password}".into()),
+            ],
+        };
+        assert_eq!(run("basic", login("p w", false)).await, (1, vec![]));
+        assert_eq!(run("members", login("p w", true)).await, (1, vec![]));
+        // A wrong password reports both the login and the page.
+        let (files, errors) = run("members", login("no", true)).await;
+        assert_eq!(files, 0);
+        assert_eq!(
+            errors,
+            [
+                format!("http://{addr}/login"),
+                format!("http://{addr}/members")
+            ]
+        );
     }
 }

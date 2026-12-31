@@ -539,10 +539,33 @@ dialog::backdrop {
   overflow-wrap: anywhere;
 }
 
-/* The batch picker: the checkbox and size columns stay as narrow as their content. */
-.pick-list td:first-child,
-.pick-list td:last-child {
-  width: 1px;
+/* The batch picker: the list scrolls in its own box, one row per link. */
+.window.batch {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.pick-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.pick-row {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--line);
+}
+.pick-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -582,3 +605,143 @@ dialog::backdrop {
   padding-top: 8px;
 }
 
+
+/* ---- queues, batch, statistics, site grabber --------------------------------------------- */
+.thead button:disabled {
+  cursor: default;
+}
+textarea {
+  resize: vertical;
+}
+/* A part of a dialog that scrolls, so the buttons below stay in view. */
+.form.scroll {
+  padding: 0;
+  max-height: 58vh;
+  min-height: 0;
+  overflow: auto;
+}
+.inline.wrap {
+  flex-wrap: wrap;
+}
+.spacer-left {
+  margin-inline-start: auto;
+}
+.break {
+  overflow-wrap: anywhere;
+}
+.grid-table .number {
+  text-align: end;
+  white-space: nowrap;
+}
+.window.countdown {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.tile strong {
+  font-size: 18px;
+}
+.chart {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+}
+.chart figcaption {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+.chart svg {
+  display: block;
+  width: 100%;
+  height: 80px;
+}
+.chart .axis {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+.chart .series-line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.chart .cursor {
+  stroke: var(--muted);
+  stroke-width: 1;
+}
+/* Time runs left to right in both layouts, as in the line above. */
+.bars,
+.axis-labels {
+  direction: ltr;
+}
+.bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 90px;
+  border-bottom: 1px solid var(--line);
+}
+.bar-slot {
+  display: flex;
+  align-items: flex-end;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.bar-slot i {
+  display: block;
+  width: 100%;
+  border-radius: 4px 4px 0 0;
+  background: var(--accent);
+}
+.bar-slot:hover i,
+.bar-slot:focus-visible i {
+  filter: brightness(1.3);
+}
+.axis-labels {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+}
+.grabber {
+  display: grid;
+  grid-template-columns: 170px minmax(0, 1fr);
+  gap: 12px;
+  min-height: 0;
+}
+.projects {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 58vh;
+  overflow: auto;
+  padding-inline-end: 8px;
+  border-inline-end: 1px solid var(--line);
+}
+.projects .side-item {
+  min-width: 0;
+}
+.projects .side-item span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

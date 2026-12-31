@@ -3,6 +3,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
 import { applyTheme, connect, useStore } from "./lib/store.ts";
+import { CountdownWindow } from "./views/Countdown.tsx";
 import { VideoWindow } from "./views/VideoWindow.tsx";
 import { BatchWindow, CaptureWindow, CompleteWindow, DetailsWindow } from "./windows.tsx";
 import "./styles.css";
@@ -10,7 +11,7 @@ import "./styles.css";
 declare global {
   interface Window {
     /** Set by the shell before the page loads in a secondary window. */
-    __TMDM_ROUTE__?: { view: "capture" | "details" | "complete" | "batch" | "video"; id: string };
+    __TMDM_ROUTE__?: { view: "capture" | "details" | "complete" | "batch" | "video" | "countdown"; id: string };
   }
 }
 
@@ -32,6 +33,8 @@ createRoot(document.getElementById("root")!).render(
       <BatchWindow id={route.id} />
     ) : route?.view === "video" ? (
       <VideoWindow id={route.id} />
+    ) : route?.view === "countdown" ? (
+      <CountdownWindow />
     ) : (
       <App />
     )}

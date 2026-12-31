@@ -333,7 +333,18 @@ fn server_named(probe: &jobs::ProbeResult, url: &str) -> bool {
 }
 
 impl Core {
-    pub(crate) fn resolve_save_dir(&self, settings: &Settings, category: &str) -> PathBuf {
+    /// Where a download of this category from `url` (found on `page`) is saved: the site's
+    /// folder if it has one, else the category's.
+    pub(crate) fn resolve_save_dir(
+        &self,
+        settings: &Settings,
+        category: &str,
+        url: &str,
+        page: Option<&str>,
+    ) -> PathBuf {
+        if let Some(dir) = categories::site_folder(&settings.downloads.site_folders, url, page) {
+            return dir;
+        }
         let st = self.0.state.lock();
         let cat = st.categories.iter().find(|c| c.id == category);
         categories::save_dir_for(
@@ -355,10 +366,9 @@ impl Core {
             let st = self.0.state.lock();
             categories::classify(&st.categories, &file_name)
         });
-        let save_dir = n
-            .save_dir
-            .clone()
-            .unwrap_or_else(|| self.resolve_save_dir(settings, &category));
+        let save_dir = n.save_dir.clone().unwrap_or_else(|| {
+            self.resolve_save_dir(settings, &category, &n.url, n.referer.as_deref())
+        });
         // A video saved again: keep both files, as downloads do, unless asked to replace it
         // (#108: the earlier one was overwritten without a word).
         let overwrite = n.conflict.map_or(
@@ -525,7 +535,7 @@ impl Core {
             let st = self.0.state.lock();
             categories::classify(&st.categories, &file_name)
         };
-        let save_dir = self.resolve_save_dir(&settings, &category);
+        let save_dir = self.resolve_save_dir(&settings, &category, &n.url, n.referer.as_deref());
         let info = CaptureInfo {
             id: new_id(),
             source,
@@ -657,11 +667,18 @@ impl Core {
                         if cat != p.info.category {
                             p.info.category = cat.clone();
                             let c = categories_list.iter().find(|c| c.id == cat);
-                            p.info.save_dir = categories::save_dir_for(
-                                c,
-                                &settings.downloads.default_dir,
-                                settings.downloads.use_category_folders,
-                            );
+                            p.info.save_dir = categories::site_folder(
+                                &settings.downloads.site_folders,
+                                &p.item.url,
+                                p.item.referer.as_deref(),
+                            )
+                            .unwrap_or_else(|| {
+                                categories::save_dir_for(
+                                    c,
+                                    &settings.downloads.default_dir,
+                                    settings.downloads.use_category_folders,
+                                )
+                            });
                         }
                     }
                     p.info.size = probe.size.or(p.info.size);
@@ -742,9 +759,8 @@ impl Core {
         if show && category == categories::OTHER {
             return true;
         }
-        ask && tokio::fs::try_exists(self.resolve_save_dir(settings, &category).join(name))
-            .await
-            .unwrap_or(false)
+        let dir = self.resolve_save_dir(settings, &category, &n.url, n.referer.as_deref());
+        ask && tokio::fs::try_exists(dir.join(name)).await.unwrap_or(false)
     }
 
     pub fn pending_capture(&self, id: &str) -> Option<CaptureInfo> {
@@ -823,19 +839,34 @@ impl Core {
 
     // ----- batch -------------------------------------------------------------------------------
 
-    /// Expand a pattern like `https://x/file[001-100].zip` into a batch selection.
-    pub fn batch_from_pattern(&self, pattern: &str) -> Result<BatchInfo> {
-        let urls = tm_engine::util::expand_batch_pattern(pattern).map_err(|e| anyhow!("{e}"))?;
-        Ok(self.open_batch(
-            "Batch download".into(),
-            None,
-            urls.into_iter()
-                .map(|url| BatchEntry {
-                    url,
-                    ..Default::default()
-                })
-                .collect(),
-        ))
+    /// The list of links in pasted text, with ranges like `file[001-100].zip` written out.
+    pub fn batch_from_text(&self, text: &str) -> Result<BatchInfo> {
+        use tm_engine::util::{MAX_BATCH_EXPANSION, expand_batch_pattern};
+        let words =
+            text.split(|c: char| c.is_whitespace() || matches!(c, '"' | '\'' | '<' | '>' | '|'));
+        let mut urls: Vec<String> = Vec::new();
+        // Only words with an address are read as patterns: "[1-9]" in a sentence isn't one.
+        for word in words.filter(|w| w.contains("://")) {
+            for expanded in expand_batch_pattern(word).map_err(|e| anyhow!("{e}"))? {
+                urls.extend(crate::lists::addresses(&expanded).map(String::from));
+            }
+            if urls.len() > MAX_BATCH_EXPANSION {
+                return Err(anyhow!(
+                    "More than {MAX_BATCH_EXPANSION} links: split the list"
+                ));
+            }
+        }
+        if urls.is_empty() {
+            return Err(anyhow!("No web addresses found"));
+        }
+        let entries = urls
+            .into_iter()
+            .map(|url| BatchEntry {
+                url,
+                ..Default::default()
+            })
+            .collect();
+        Ok(self.open_batch("Batch download".into(), None, entries))
     }
 
     /// Open the batch selection dialog for a list of links.
@@ -1194,7 +1225,8 @@ impl Core {
                 .clone()
                 .filter(|dir| !dir.as_os_str().is_empty())
                 .unwrap_or_else(|| {
-                    self.resolve_save_dir(&settings, if audio { "music" } else { "video" })
+                    let category = if audio { "music" } else { "video" };
+                    self.resolve_save_dir(&settings, category, &d.page_url, None)
                 })
                 .join(name)
         });
@@ -1327,6 +1359,7 @@ impl Core {
 
     pub fn video_file_exists(
         &self,
+        page_url: &str,
         save_dir: Option<PathBuf>,
         file_name: &str,
         audio: bool,
@@ -1335,7 +1368,8 @@ impl Core {
         let dir = save_dir
             .filter(|d| !d.as_os_str().is_empty())
             .unwrap_or_else(|| {
-                self.resolve_save_dir(&settings, if audio { "music" } else { "video" })
+                let category = if audio { "music" } else { "video" };
+                self.resolve_save_dir(&settings, category, page_url, None)
             });
         !file_name.trim().is_empty() && dir.join(super::sanitize_name(file_name)).exists()
     }
@@ -1436,6 +1470,42 @@ impl Core {
             })
             .collect();
         self.add_items(entries, StartMode::Later)
+    }
+
+    /// Links the clipboard monitor noticed: asked about (one in the "Download file" window,
+    /// several in a list) or, with asking off, added as "Download later".
+    pub(crate) fn copied_links(&self, urls: Vec<String>) {
+        // Torrents aren't downloaded, and a link already in the list (also one copied from it)
+        // isn't offered again.
+        let urls: Vec<String> = urls
+            .into_iter()
+            .filter(|u| !u.starts_with("magnet:") && self.already_listed(u).is_none())
+            .collect();
+        if urls.is_empty() {
+            return;
+        }
+        if !self.settings().clipboard.ask {
+            if let Err(e) = self.add_copied_links(&urls) {
+                tracing::warn!("copied links: {e:#}");
+            }
+        } else if let [url] = urls.as_slice() {
+            self.capture(
+                NewItem {
+                    url: url.clone(),
+                    ..Default::default()
+                },
+                CaptureSource::Clipboard,
+            );
+        } else {
+            let entries = urls
+                .into_iter()
+                .map(|url| BatchEntry {
+                    url,
+                    ..Default::default()
+                })
+                .collect();
+            self.open_batch("Copied links".into(), None, entries);
+        }
     }
 
     // ----- torrent -----------------------------------------------------------------------------
@@ -2814,6 +2884,52 @@ pub(crate) fn video_id(page_url: &str) -> Option<String> {
 }
 
 #[cfg(test)]
+mod copied_links_tests {
+    use crate::events::CoreEvent;
+    use crate::manager::{Core, CoreOptions};
+    use tokio::sync::broadcast;
+
+    fn events(rx: &mut broadcast::Receiver<CoreEvent>) -> (Vec<String>, Vec<usize>) {
+        let (mut asked, mut batches) = (Vec::new(), Vec::new());
+        while let Ok(event) = rx.try_recv() {
+            match event {
+                CoreEvent::CaptureRequested(c) => asked.push(c.url),
+                CoreEvent::BatchRequested(b) => batches.push(b.entries.len()),
+                _ => {}
+            }
+        }
+        (asked, batches)
+    }
+
+    #[tokio::test]
+    async fn copied_links_are_asked_about_or_added() {
+        let tmp = tempfile::tempdir().unwrap();
+        let core = Core::start(CoreOptions {
+            data_dir: tmp.path().join("data"),
+            ipc: false,
+            clipboard: false,
+        })
+        .await
+        .unwrap();
+        let mut rx = core.subscribe();
+        let link = |n: u8| format!("http://127.0.0.1:9/{n}.zip");
+        core.copied_links(vec![link(1), "magnet:?xt=urn:btih:abc".into()]);
+        core.copied_links(vec![link(2), link(3)]);
+        assert_eq!(events(&mut rx), (vec![link(1)], vec![2]));
+
+        core.update_settings(&serde_json::json!({"clipboard": {"ask": false}}))
+            .unwrap();
+        core.copied_links(vec![link(4)]);
+        // Once it is in the list, copying it again adds nothing.
+        core.copied_links(vec![link(4)]);
+        let items = core.bootstrap().items;
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].url, link(4));
+        assert_eq!(events(&mut rx), (vec![], vec![]));
+    }
+}
+
+#[cfg(test)]
 mod name_template_tests {
     use super::*;
 
@@ -3249,8 +3365,8 @@ mod file_name_tests {
         let dl = tmp.path().join("dl");
         std::fs::create_dir_all(&dl).unwrap();
         std::fs::write(dl.join("Saved.mp4"), b"earlier").unwrap();
-        assert!(core.video_file_exists(None, "Saved.mp4", false));
-        assert!(!core.video_file_exists(None, "Other.mp4", false));
+        assert!(core.video_file_exists("", None, "Saved.mp4", false));
+        assert!(!core.video_file_exists("", None, "Other.mp4", false));
         assert_eq!(name(json!({"fileName": "Saved"})), "Saved (1).mp4");
         assert_eq!(
             name(json!({"fileName": "Saved", "conflict": "rename"})),
@@ -3494,7 +3610,7 @@ mod file_name_tests {
             "downloads": {"conflict": "ask", "useCategoryFolders": true},
         }))
         .unwrap();
-        let dir = core.resolve_save_dir(&core.settings(), "compressed");
+        let dir = core.resolve_save_dir(&core.settings(), "compressed", "", None);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("saved.zip"), b"original").unwrap();
         let download = |name: &str| {

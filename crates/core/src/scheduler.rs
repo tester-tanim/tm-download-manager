@@ -44,35 +44,50 @@ pub fn due(schedule: &Schedule, prev: NaiveDateTime, now: NaiveDateTime) -> Due 
         return Due::default();
     }
     let prev = prev.max(now - CATCH_UP);
-    let crossed = |time: Option<NaiveTime>| -> bool {
-        let Some(t) = time else { return false };
-        // A window can span midnight, so check each day touched by (prev, now].
+    let start_time = schedule.start_time.as_deref().and_then(parse_time);
+    // A stop time equal to the start time is no stop time.
+    let stop_time = schedule
+        .stop_time
+        .as_deref()
+        .and_then(parse_time)
+        .filter(|t| Some(*t) != start_time);
+    // A stop before the start ends a run that went past midnight: it belongs to the day before.
+    let overnight = matches!((start_time, stop_time), (Some(a), Some(b)) if b < a);
+    // The latest of one kind of moment in (prev, now].
+    let latest = |time: Option<NaiveTime>, after_midnight: bool| -> Option<NaiveDateTime> {
+        let t = time?;
+        let mut found = None;
         let mut day = prev.date();
         while day <= now.date() {
             let moment = day.and_time(t);
-            if moment > prev && moment <= now && runs_on(schedule, day) {
-                return true;
+            let run_day = if after_midnight { day.pred_opt()? } else { day };
+            if moment > prev && moment <= now && runs_on(schedule, run_day) {
+                found = Some(moment);
             }
-            day = day.succ_opt().unwrap_or(day);
-            if day == NaiveDate::MAX {
-                break;
-            }
+            let Some(next) = day.succ_opt() else { break };
+            day = next;
         }
-        false
+        found
     };
+    let start = latest(start_time, false);
+    let stop = latest(stop_time, overnight);
     Due {
-        start: crossed(schedule.start_time.as_deref().and_then(parse_time)),
-        stop: crossed(schedule.stop_time.as_deref().and_then(parse_time)),
+        // A run missed altogether (both moments passed while asleep) isn't started late.
+        start: start.is_some_and(|a| stop.is_none_or(|b| b < a)),
+        stop: stop.is_some(),
     }
 }
 
-/// Next start moment after `now` (for display and OS wake timers), searching two weeks.
+/// Next start moment after `now` (for display and OS wake timers).
 pub fn next_start(schedule: &Schedule, now: NaiveDateTime) -> Option<NaiveDateTime> {
     if !schedule.enabled {
         return None;
     }
     let t = schedule.start_time.as_deref().and_then(parse_time)?;
-    (0..15)
+    if let Some(once) = schedule.once_date.as_deref().and_then(parse_date) {
+        return Some(once.and_time(t)).filter(|moment| *moment > now);
+    }
+    (0..8)
         .filter_map(|d| now.date().checked_add_signed(Duration::days(d)))
         .filter(|day| runs_on(schedule, *day))
         .map(|day| day.and_time(t))
@@ -114,6 +129,36 @@ mod tests {
     }
 
     #[test]
+    fn a_window_past_midnight_stops_the_next_day() {
+        // Wednesday 23:00 to Thursday 02:00 (2026-10-14 is a Wednesday).
+        let s = sched("23:00", Some("02:00"), &[3]);
+        assert!(due(&s, dt("2026-10-14 22:59"), dt("2026-10-14 23:00")).start);
+        assert!(due(&s, dt("2026-10-15 01:59"), dt("2026-10-15 02:00")).stop);
+        // Thursdays only: the window ending on Thursday morning began on a Wednesday.
+        let s = sched("23:00", Some("02:00"), &[4]);
+        assert!(!due(&s, dt("2026-10-15 01:59"), dt("2026-10-15 02:00")).stop);
+        assert!(due(&s, dt("2026-10-16 01:59"), dt("2026-10-16 02:00")).stop);
+        let mut once = sched("23:00", Some("02:00"), &[]);
+        once.once_date = Some("2026-10-14".into());
+        assert!(due(&once, dt("2026-10-15 01:59"), dt("2026-10-15 02:00")).stop);
+    }
+
+    #[test]
+    fn a_run_missed_altogether_is_not_started() {
+        let s = sched("02:00", Some("02:10"), &[]);
+        let missed = due(&s, dt("2026-10-14 01:55"), dt("2026-10-14 02:20"));
+        assert!(!missed.start && missed.stop);
+        // Stop, then the next start, in one tick: both happen.
+        let s = sched("02:00", Some("01:59"), &[]);
+        let both = due(&s, dt("2026-10-14 01:58"), dt("2026-10-14 02:00"));
+        assert!(both.start && both.stop);
+        // The same time for both is no stop.
+        let s = sched("02:00", Some("02:00"), &[]);
+        let same = due(&s, dt("2026-10-14 01:59"), dt("2026-10-14 02:00"));
+        assert!(same.start && !same.stop);
+    }
+
+    #[test]
     fn skips_old_missed_starts_but_catches_recent() {
         let s = sched("02:00", None, &[]);
         assert!(!due(&s, dt("2026-10-14 01:00"), dt("2026-10-14 03:00")).start);
@@ -127,6 +172,12 @@ mod tests {
         assert_eq!(
             next_start(&s, dt("2026-10-14 09:00")),
             Some(dt("2026-10-20 08:30"))
+        );
+        assert_eq!(next_start(&s, dt("2026-10-20 08:30")), None);
+        s.once_date = Some("2027-03-01".into());
+        assert_eq!(
+            next_start(&s, dt("2026-10-14 09:00")),
+            Some(dt("2027-03-01 08:30"))
         );
         assert!(!due(&s, dt("2026-10-14 08:00"), dt("2026-10-14 09:00")).start);
         s.once_date = None;

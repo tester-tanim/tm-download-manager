@@ -1,6 +1,7 @@
 //! Built-in categories and file-type classification.
 
 use crate::model::Category;
+use crate::settings::SiteFolder;
 use std::path::{Path, PathBuf};
 
 pub const OTHER: &str = "other";
@@ -120,6 +121,36 @@ pub fn classify(categories: &[Category], file_name: &str) -> String {
         .unwrap_or_else(|| OTHER.into())
 }
 
+/// A host name as it is compared: lower case, without the dot that may end it.
+fn host_of(address: &str) -> Option<String> {
+    let url = url::Url::parse(address).ok()?;
+    Some(url.host_str()?.trim_end_matches('.').to_ascii_lowercase())
+}
+
+/// The folder a site rule gives a download from `url`, or else from the page it was on.
+pub fn site_folder(rules: &[SiteFolder], url: &str, page: Option<&str>) -> Option<PathBuf> {
+    [Some(url), page]
+        .into_iter()
+        .flatten()
+        .filter_map(host_of)
+        .find_map(|host| {
+            rules.iter().find(|rule| {
+                let typed = rule.site.trim().trim_start_matches("*.");
+                let site = if typed.contains("://") {
+                    host_of(typed).unwrap_or_default()
+                } else {
+                    let name = typed.split(['/', '?', '#']).next().unwrap_or("");
+                    name.trim_end_matches('.').to_ascii_lowercase()
+                };
+                !site.is_empty()
+                    && host
+                        .strip_suffix(&site)
+                        .is_some_and(|before| before.is_empty() || before.ends_with('.'))
+            })
+        })
+        .map(|rule| rule.folder.clone())
+}
+
 /// Folder where a category's files are saved.
 pub fn save_dir_for(
     category: Option<&Category>,
@@ -175,6 +206,35 @@ mod tests {
             ..Default::default()
         });
         assert_eq!(classify(&cats, "ubuntu.iso"), "isos");
+    }
+
+    #[test]
+    fn site_rules_take_the_site_and_its_subdomains() {
+        let rule = |site: &str, folder: &str| SiteFolder {
+            site: site.into(),
+            folder: folder.into(),
+        };
+        let rules = [
+            rule("https://Example.com/downloads", "/ex"),
+            rule("*.cdn.net.", "/cdn"),
+        ];
+        let folder = |url: &str, page: Option<&str>| site_folder(&rules, url, page);
+        assert_eq!(folder("https://example.com/a", None), Some("/ex".into()));
+        assert_eq!(
+            folder("http://FILES.example.COM./a", None),
+            Some("/ex".into())
+        );
+        assert_eq!(folder("https://badexample.com/a", None), None);
+        assert_eq!(folder("https://x.cdn.net/a", None), Some("/cdn".into()));
+        // The file's host comes first, then the page it was on.
+        let page = Some("https://www.example.com/page");
+        assert_eq!(folder("https://x.cdn.net/a", page), Some("/cdn".into()));
+        assert_eq!(folder("https://other.org/a", page), Some("/ex".into()));
+        assert_eq!(folder("not an address", page), Some("/ex".into()));
+        assert_eq!(
+            site_folder(&[rule("", "/all")], "https://a.b/c", None),
+            None
+        );
     }
 
     #[test]

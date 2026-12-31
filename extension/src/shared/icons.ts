@@ -1,12 +1,18 @@
 /** Inline SVG icons (drawn for this project; no third-party icon sets). */
 
-/** The app's mark: three connections merging into one arrow (matches the app icon). */
+let marks = 0;
+
+/** The app's mark: "TM" on its teal tile (matches the app icon). */
 export function brandMark(size = 18): string {
+  // Its own id each time: a shared gradient disappears when the first mark is hidden.
+  const tile = `tmdm-tile-${++marks}`;
   return `<svg class="tmdm-mark" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true">
-<rect x=".75" y=".75" width="22.5" height="22.5" rx="5.2" fill="#0f766e"/>
-<g fill="#f0fdfa"><rect x="7.5" y="5.5" width="2.2" height="4.5" rx="1.1"/><rect x="10.9" y="4" width="2.2" height="6" rx="1.1"/><rect x="14.3" y="6.3" width="2.2" height="3.7" rx="1.1"/>
-<path d="M6.2 11h11.6c.9 0 1.3 1 .7 1.6l-5.7 5.6c-.4.5-1.2.5-1.6 0l-5.7-5.6c-.6-.6-.1-1.6.7-1.6z"/></g>
-<rect x="6.2" y="19.2" width="11.6" height="1.7" rx=".85" fill="#5eead4"/>
+<linearGradient id="${tile}" x1="0" y1="0" x2="1" y2="1">
+<stop offset="0" stop-color="#b8fdf0"/><stop offset=".5" stop-color="#6ed3c9"/><stop offset="1" stop-color="#27928e"/>
+</linearGradient>
+<rect width="24" height="24" rx="5.4" fill="url(#${tile})"/>
+<g fill="none" stroke="#0b2127" stroke-width="2.9" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3.2 7.5h5.9M6.15 7.5v9"/><path d="M13.1 16.5v-9l3.85 4.5 3.85-4.5v9"/></g>
 </svg>`;
 }
 

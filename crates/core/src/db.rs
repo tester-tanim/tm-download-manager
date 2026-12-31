@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 
 pub type DbResult<T> = Result<T, rusqlite::Error>;
 
-const SCHEMA_VERSION: i64 = 4;
+const SCHEMA_VERSION: i64 = 5;
 /// Activity entries kept.
 const ACTIVITY_KEPT: i64 = 5000;
 
@@ -144,6 +144,10 @@ impl Db {
                 "ALTER TABLE downloads ADD COLUMN priority INTEGER NOT NULL DEFAULT 0;",
             )?;
         }
+        // 5: bytes received per day, the bandwidth history.
+        conn.execute_batch(
+            "CREATE TABLE IF NOT EXISTS traffic (day TEXT PRIMARY KEY, bytes INTEGER NOT NULL);",
+        )?;
         conn.execute_batch(
             "CREATE TABLE IF NOT EXISTS activity (
                 id INTEGER PRIMARY KEY AUTOINCREMENT, item_id TEXT NOT NULL, at INTEGER NOT NULL,
@@ -175,6 +179,16 @@ impl Db {
             }
         }
         tx.commit()
+    }
+
+    /// Adds bytes received on `day` to the bandwidth history.
+    pub fn add_traffic(&self, day: &str, bytes: u64) -> DbResult<()> {
+        self.conn.lock().execute(
+            "INSERT INTO traffic(day, bytes) VALUES (?1, ?2)
+             ON CONFLICT(day) DO UPDATE SET bytes = bytes + excluded.bytes",
+            params![day, i64::try_from(bytes).unwrap_or(i64::MAX)],
+        )?;
+        Ok(())
     }
 
     pub fn statistics(&self) -> DbResult<Statistics> {
@@ -225,17 +239,30 @@ impl Db {
             files: days.iter().map(|d| d.files).sum(),
             bytes: days.iter().map(|d| d.bytes).sum(),
         };
+        let traffic = conn
+            .prepare("SELECT day, bytes FROM traffic ORDER BY day")?
+            .query_map([], |r| {
+                Ok(Total {
+                    key: r.get(0)?,
+                    files: 0,
+                    bytes: r.get::<_, i64>(1)?.max(0) as u64,
+                })
+            })?
+            .collect::<DbResult<Vec<_>>>()?;
         Ok(Statistics {
             days,
             hosts,
             categories,
             total,
+            traffic,
         })
     }
 
     /// Settings › Statistics › Clear: they count again from now on.
     pub fn clear_stats(&self) -> DbResult<()> {
-        self.conn.lock().execute("DELETE FROM stats", [])?;
+        self.conn
+            .lock()
+            .execute_batch("DELETE FROM stats; DELETE FROM traffic;")?;
         Ok(())
     }
 

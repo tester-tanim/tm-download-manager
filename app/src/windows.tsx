@@ -1,7 +1,8 @@
 // The secondary windows: "Download file", download details and "Download complete".
 
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { useEffect, useState, type FormEvent } from "react";
+import { useVirtualizer } from "@tanstack/react-virtual";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { t } from "./i18n/index.ts";
 import { api, pickFolder } from "./lib/api.ts";
 import { formatBytes } from "./lib/format.ts";
@@ -220,7 +221,17 @@ export function CompleteWindow({ id }: { id: string }) {
 export function BatchWindow({ id }: { id: string }) {
   const [batch, setBatch] = useState<Batch | null>(null);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const [queueId, setQueueId] = useState("main");
+  const queues = useStore((s) => s.queues);
   const error = useStore((s) => s.error);
+  // A pasted list can hold thousands of links: only the rows in view are drawn.
+  const list = useRef<HTMLDivElement>(null);
+  const rows = useVirtualizer({
+    count: batch?.entries.length ?? 0,
+    getScrollElement: () => list.current,
+    estimateSize: () => 28,
+    overscan: 12,
+  });
 
   useEffect(() => {
     void api.getBatch(id).then((b) => {
@@ -241,33 +252,43 @@ export function BatchWindow({ id }: { id: string }) {
   };
 
   return (
-    <div className="window form">
+    <div className="window form batch">
       <h1>{batch.title || t("batch.title")}</h1>
       <Check
         label={t("batch.all", { count: picked.size })}
         checked={picked.size === batch.entries.length}
         onChange={(on) => setPicked(new Set(on ? batch.entries.map((e) => e.url) : []))}
       />
-      <div style={{ flex: 1, overflow: "auto", minHeight: 0 }}>
-        <table className="grid-table pick-list">
-          <tbody>
-            {batch.entries.map((e) => (
-              <tr key={e.url}>
-                <td>
-                  <input type="checkbox" aria-label={e.fileName} checked={picked.has(e.url)}
-                    onChange={(x) => toggle(e.url, x.target.checked)} />
-                </td>
-                <td title={e.url}>{e.fileName}</td>
-                <td>{e.size === null ? "" : formatBytes(e.size)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <div ref={list} className="pick-scroll">
+        <div style={{ height: rows.getTotalSize(), position: "relative" }}>
+          {rows.getVirtualItems().map((row) => {
+            const e = batch.entries[row.index]!;
+            return (
+              <label key={e.url} className="pick-row" title={e.url} style={{ transform: `translateY(${row.start}px)` }}>
+                <input type="checkbox" checked={picked.has(e.url)} onChange={(x) => toggle(e.url, x.target.checked)} />
+                <span className="pick-name">{e.fileName}</span>
+                {e.size !== null && <span className="note">{formatBytes(e.size)}</span>}
+              </label>
+            );
+          })}
+        </div>
       </div>
       {error && <span className="error">{error}</span>}
       <div className="actions">
         <button className="button start" onClick={close}>
           {t("common.cancel")}
+        </button>
+        {queues.length > 1 && (
+          <select value={queueId} style={{ width: "auto" }} aria-label={t("capture.queue")} onChange={(e) => setQueueId(e.target.value)}>
+            {queues.map((q) => (
+              <option key={q.id} value={q.id}>
+                {q.name}
+              </option>
+            ))}
+          </select>
+        )}
+        <button className="button" disabled={!picked.size} onClick={() => add({ type: "queue", queueId })}>
+          {t("capture.queue")}
         </button>
         <button className="button" disabled={!picked.size} onClick={() => add({ type: "later" })}>
           {t("capture.later")}

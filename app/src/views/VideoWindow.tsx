@@ -193,7 +193,9 @@ function Chooser({
     if (!fileName || cutting) return setExists(false);
     let live = true;
     const timer = setTimeout(() => {
-      void api.videoFileExists(saveDir.trim() || null, fileName, audioOnly).then((e) => live && setExists(e));
+      void api
+        .videoFileExists(request.pageUrl, saveDir.trim() || null, fileName, audioOnly)
+        .then((e) => live && setExists(e));
     }, 250);
     return () => {
       live = false;

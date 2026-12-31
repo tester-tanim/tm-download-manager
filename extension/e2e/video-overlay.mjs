@@ -84,7 +84,7 @@ try {
   await frames(page);
   assert.equal(await overlay(page).count(), 0);
   await show(page, '#second');
-  await overlay(page).getByRole('button', { name: 'Download' }).click();
+  await overlay(page).getByRole('button', { name: 'Download this video' }).click();
   await menu(page).waitFor();
 
   // Reopen a dismissed player's quality menu through the extension's context-menu handler.
@@ -106,7 +106,7 @@ try {
 
   // Fullscreen closes an open quality menu and requires a fresh hover on exit.
   for (const key of ['f', 'v']) {
-    await overlay(page).getByRole('button', { name: 'Download' }).click();
+    await overlay(page).getByRole('button', { name: 'Download this video' }).click();
     await menu(page).waitFor();
     await page.keyboard.press(key);
     await page.waitForFunction(() => document.fullscreenElement);
@@ -123,7 +123,7 @@ try {
   await page.goto(`${site.origin}/embed`);
   const frame = page.frameLocator('iframe');
   await show(frame, '#first');
-  await overlay(frame).getByRole('button', { name: 'Download' }).click();
+  await overlay(frame).getByRole('button', { name: 'Download this video' }).click();
   await page.getByRole('button', { name: 'Fullscreen' }).click();
   await page.waitForFunction(() => document.fullscreenElement);
   await overlay(frame).waitFor({ state: 'hidden' });
@@ -139,7 +139,7 @@ try {
   await page.goto(`${site.origin}/standalone`);
   await page.locator('#first').hover({ position: { x: 90, y: 35 } });
   await overlay(page).waitFor();
-  await overlay(page).getByRole('button', { name: 'Download' }).click();
+  await overlay(page).getByRole('button', { name: 'Download this video' }).click();
   await menu(page).waitFor();
   await menu(page).getByText('No downloadable stream found yet', { exact: false }).waitFor();
   const bounds = await menu(page).boundingBox();
@@ -180,11 +180,11 @@ try {
   await page.setViewportSize({ width: 800, height: 650 });
   await page.goto(feed);
   await show(page, '#first');
-  await overlay(page).getByRole('button', { name: 'Download' }).click();
+  await overlay(page).getByRole('button', { name: 'Download this video' }).click();
   await menu(page).getByText('Finding qualities…').waitFor();
   await overlay(page).getByRole('button', { name: 'Hide TM Download Manager for this video' }).click();
   await show(page, '#second');
-  await overlay(page).getByRole('button', { name: 'Download' }).click();
+  await overlay(page).getByRole('button', { name: 'Download this video' }).click();
   await finishProbe('/posts/second', 'Second post result');
   await menu(page).getByRole('menuitem', { name: 'Second post result' }).waitFor();
   await finishProbe('/posts/first', 'Stale first post result');
@@ -272,7 +272,7 @@ try {
   await show(page, '#first');
   near(await buttonBox(), moved, 'the place is remembered');
   // A plain click still opens the menu.
-  await overlay(page).getByRole('button', { name: 'Download' }).click();
+  await overlay(page).getByRole('button', { name: 'Download this video' }).click();
   await menu(page).waitFor();
   await page.keyboard.press('Escape');
   // Off again: the usual place, the stored one left alone (Options lists it).
@@ -308,7 +308,7 @@ try {
   });
   await page.goto('https://www.facebook.com/');
   await show(page, '#first');
-  await overlay(page).getByRole('button', { name: 'Download' }).click();
+  await overlay(page).getByRole('button', { name: 'Download this video' }).click();
   await menu(page).getByRole('menuitem', { name: '720p' }).waitFor();
   assert.equal(await menu(page).locator('.head .t').textContent(), 'Our trip to the mountains');
   await menu(page).getByRole('menuitem', { name: '720p' }).click();

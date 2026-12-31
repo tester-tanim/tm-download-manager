@@ -21,6 +21,8 @@ interface State {
   selected: ReadonlySet<string>;
   anchor: string | null;
   error: string | null;
+  /** The total speed once a second, the last two minutes (for the statistics). */
+  bandwidth: number[];
 }
 
 export const useStore = create<State>(() => ({
@@ -40,6 +42,7 @@ export const useStore = create<State>(() => ({
   selected: new Set(),
   anchor: null,
   error: null,
+  bandwidth: [],
 }));
 
 const set = useStore.setState;
@@ -132,6 +135,15 @@ export async function connect(): Promise<void> {
   loaded = true;
   early.forEach(apply);
   set({ update: await api.updateStatus() });
+  setInterval(sampleBandwidth, 1000);
+}
+
+function sampleBandwidth(): void {
+  set((s) => {
+    let speed = 0;
+    for (const p of s.progress.values()) speed += p.speed;
+    return { bandwidth: [...s.bandwidth.slice(-119), speed] };
+  });
 }
 
 async function load(): Promise<void> {

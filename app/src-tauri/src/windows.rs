@@ -12,6 +12,8 @@ pub enum View {
     Batch,
     /// Quality, format and options for a video page or playlist.
     Video,
+    /// The countdown before a queue's finish action (shut down, sleep, …), with "Cancel".
+    Countdown,
 }
 
 impl View {
@@ -22,6 +24,7 @@ impl View {
             View::Complete => "complete",
             View::Batch => "batch",
             View::Video => "video",
+            View::Countdown => "countdown",
         }
     }
 
@@ -32,6 +35,7 @@ impl View {
             View::Complete => "Download complete",
             View::Batch => "Download all",
             View::Video => "Download video",
+            View::Countdown => "TM Download Manager",
         }
     }
 
@@ -42,6 +46,7 @@ impl View {
             View::Complete => (460.0, 210.0),
             View::Batch => (720.0, 560.0),
             View::Video => (680.0, 660.0),
+            View::Countdown => (440.0, 190.0),
         }
     }
 }
@@ -76,6 +81,8 @@ pub fn open(app: &AppHandle, view: View, id: &str) -> tauri::Result<()> {
         .min_inner_size(400.0, 180.0)
         .center()
         .maximizable(false)
+        // The countdown must be seen before it runs out.
+        .always_on_top(view == View::Countdown)
         .disable_drag_drop_handler()
         .focused(true)
         .build()?;

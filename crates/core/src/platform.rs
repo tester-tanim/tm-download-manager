@@ -26,7 +26,6 @@ pub enum PowerAction {
     Lock,
 }
 
-/// Free bytes on the volume containing `path` (walks up to an existing ancestor).
 /// The Linux desktop session as GTK and WebKit see it: whether TM Download Manager's windows draw through
 /// Wayland or X11, the desktop, and the WebKit renderer variables a user set (#36, #44: empty
 /// windows depended on them). For the log and the diagnostics zip; `None` on other systems.
@@ -47,6 +46,7 @@ pub fn desktop_session() -> Option<serde_json::Value> {
     }))
 }
 
+/// Free bytes on the volume containing `path` (walks up to an existing ancestor).
 pub fn available_space(path: &Path) -> Option<u64> {
     let mut p = path;
     loop {
@@ -98,19 +98,38 @@ pub fn set_keep_awake(on: bool) {
     imp::set_keep_awake(on)
 }
 
-/// Arrange for the computer to wake from sleep at `unix_secs` (Windows wake timers).
-pub fn schedule_wake(unix_secs: i64) -> PResult<()> {
-    imp::schedule_wake(unix_secs)
+/// A wake-up from sleep (a Windows wake timer). Setting it again moves it; it ends with the app.
+#[derive(Default)]
+pub struct WakeTimer(imp::Timer);
+
+impl WakeTimer {
+    /// Wakes the computer at `at` (Unix seconds), or never. `Unsupported` where the computer
+    /// can't be woken.
+    pub fn set(&mut self, at: Option<i64>) -> PResult<()> {
+        self.0.set(at)
+    }
+}
+
+/// Plays a short sound without waiting for it: `file` (a WAV) when given, else Windows' own.
+pub fn play_sound(file: Option<&Path>) {
+    imp::play_sound(file)
 }
 
 #[cfg(windows)]
 mod imp {
     use super::*;
     use std::sync::atomic::{AtomicBool, Ordering};
+    use windows_sys::Win32::Foundation::{ERROR_NOT_SUPPORTED, GetLastError, SetLastError};
+    use windows_sys::Win32::Media::Audio::{
+        PlaySoundW, SND_ALIAS, SND_ASYNC, SND_FILENAME, SND_NODEFAULT,
+    };
     use windows_sys::Win32::System::Power::{
         ES_CONTINUOUS, ES_SYSTEM_REQUIRED, SetSuspendState, SetThreadExecutionState,
     };
     use windows_sys::Win32::System::Shutdown::LockWorkStation;
+    use windows_sys::Win32::System::Threading::{
+        CancelWaitableTimer, CreateWaitableTimerW, SetWaitableTimer,
+    };
 
     pub fn power(action: PowerAction) -> PResult<()> {
         match action {
@@ -164,24 +183,62 @@ mod imp {
         }
     }
 
-    pub fn schedule_wake(unix_secs: i64) -> PResult<()> {
-        use windows_sys::Win32::Foundation::CloseHandle;
-        use windows_sys::Win32::System::Threading::{
-            CreateWaitableTimerW, INFINITE, SetWaitableTimer, WaitForSingleObject,
+    #[derive(Default)]
+    pub struct Timer(Option<std::os::windows::io::OwnedHandle>);
+
+    impl Timer {
+        pub fn set(&mut self, at: Option<i64>) -> PResult<()> {
+            use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+            let Some(at) = at else {
+                if let Some(timer) = &self.0 {
+                    unsafe { CancelWaitableTimer(timer.as_raw_handle()) };
+                }
+                return Ok(());
+            };
+            let timer = match &self.0 {
+                Some(timer) => timer.as_raw_handle(),
+                None => {
+                    let handle =
+                        unsafe { CreateWaitableTimerW(std::ptr::null(), 1, std::ptr::null()) };
+                    if handle.is_null() {
+                        return Err(std::io::Error::last_os_error().into());
+                    }
+                    // SAFETY: a new handle that nothing else owns.
+                    self.0 = Some(unsafe { OwnedHandle::from_raw_handle(handle) });
+                    handle
+                }
+            };
+            // FILETIME: 100 ns intervals since 1601-01-01 UTC.
+            let due: i64 = (at + 11_644_473_600) * 10_000_000;
+            unsafe { SetLastError(0) };
+            // No callback: the timer's only job is to wake the computer (fResume).
+            let set = unsafe { SetWaitableTimer(timer, &due, 0, None, std::ptr::null(), 1) };
+            if set == 0 {
+                return Err(std::io::Error::last_os_error().into());
+            }
+            // Set all the same on a computer that can't wake, which Windows says like this.
+            if unsafe { GetLastError() } == ERROR_NOT_SUPPORTED {
+                return Err(PlatformError::Unsupported);
+            }
+            Ok(())
+        }
+    }
+
+    pub fn play_sound(file: Option<&Path>) {
+        use std::os::windows::ffi::OsStrExt;
+        let (name, kind): (Vec<u16>, _) = match file {
+            Some(file) => (
+                file.as_os_str().encode_wide().chain([0]).collect(),
+                SND_FILENAME,
+            ),
+            None => (
+                "SystemNotification".encode_utf16().chain([0]).collect(),
+                SND_ALIAS,
+            ),
         };
-        // FILETIME: 100 ns intervals since 1601-01-01.
-        let due: i64 = (unix_secs + 11_644_473_600) * 10_000_000;
-        std::thread::spawn(move || unsafe {
-            let timer = CreateWaitableTimerW(std::ptr::null(), 1, std::ptr::null());
-            if timer.is_null() {
-                return;
-            }
-            if SetWaitableTimer(timer, &due, 0, None, std::ptr::null(), 1) != 0 {
-                WaitForSingleObject(timer, INFINITE);
-            }
-            CloseHandle(timer);
-        });
-        Ok(())
+        let flags = kind | SND_ASYNC | SND_NODEFAULT;
+        // SAFETY: a NUL-terminated name; SND_ASYNC with a name or a file copies what it needs.
+        unsafe { PlaySoundW(name.as_ptr(), std::ptr::null_mut(), flags) };
     }
 }
 
@@ -241,10 +298,17 @@ mod imp {
         }
     }
 
-    pub fn schedule_wake(_unix_secs: i64) -> PResult<()> {
-        // rtcwake requires root; not attempted.
-        Err(PlatformError::Unsupported)
+    #[derive(Default)]
+    pub struct Timer;
+
+    impl Timer {
+        pub fn set(&mut self, at: Option<i64>) -> PResult<()> {
+            // rtcwake requires root; not attempted.
+            at.map_or(Ok(()), |_| Err(PlatformError::Unsupported))
+        }
     }
+
+    pub fn play_sound(_file: Option<&Path>) {}
 }
 
 #[cfg(target_os = "macos")]
@@ -288,10 +352,17 @@ mod imp {
         }
     }
 
-    pub fn schedule_wake(_unix_secs: i64) -> PResult<()> {
-        // `pmset schedule wake` requires administrator rights.
-        Err(PlatformError::Unsupported)
+    #[derive(Default)]
+    pub struct Timer;
+
+    impl Timer {
+        pub fn set(&mut self, at: Option<i64>) -> PResult<()> {
+            // `pmset schedule wake` requires administrator rights.
+            at.map_or(Ok(()), |_| Err(PlatformError::Unsupported))
+        }
     }
+
+    pub fn play_sound(_file: Option<&Path>) {}
 }
 
 #[cfg(test)]

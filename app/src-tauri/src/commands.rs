@@ -5,10 +5,14 @@ use std::path::{Path, PathBuf};
 use tauri::{AppHandle, State, WebviewWindow};
 use tauri_plugin_opener::OpenerExt;
 use tm_core::events::{BatchInfo, CaptureInfo, CaptureSource, VideoCapture};
+use tm_core::grabber::GrabberConfig;
 use tm_core::manager::{
-    BatchDecision, Bootstrap, CaptureDecision, Core, ItemDetails, ItemPatch, NewItem, VideoDecision,
+    BatchDecision, Bootstrap, CaptureDecision, Core, ItemDetails, ItemPatch, LinkCheck, NewItem,
+    StartMode, VideoDecision,
 };
-use tm_core::model::{Activity, Category, DownloadItem, Status};
+use tm_core::model::{
+    Activity, Category, DownloadItem, GrabberProject, PendingAction, Queue, Status,
+};
 use tm_core::network::Adapter;
 use tm_core::recovery::BackupInfo;
 
@@ -27,6 +31,27 @@ fn read_import(path: &Path) -> Cmd<String> {
         return Err("That file is too large to be an export".into());
     }
     std::fs::read_to_string(path).map_err(err)
+}
+
+/// A list another program may have written: UTF-16 with its mark, else read as UTF-8.
+fn read_list(path: &Path) -> Cmd<String> {
+    let size = std::fs::metadata(path).map_err(err)?.len();
+    if size > MAX_IMPORT {
+        return Err("That file is too large to be a list".into());
+    }
+    let bytes = std::fs::read(path).map_err(err)?;
+    Ok(match bytes.as_slice() {
+        [0xff, 0xfe, rest @ ..] => {
+            let units: Vec<u16> = rest
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|b| u16::from_le_bytes(*b))
+                .collect();
+            String::from_utf16_lossy(&units)
+        }
+        _ => String::from_utf8_lossy(&bytes).into_owned(),
+    })
 }
 
 #[tauri::command]
@@ -257,16 +282,20 @@ pub async fn import_settings(app: AppHandle, core: State<'_, Core>, path: PathBu
     Ok(())
 }
 
+/// Exports the downloads as CSV when the file is named `.csv`, else as JSON.
 #[tauri::command]
 pub async fn export_list(core: State<'_, Core>, path: PathBuf) -> Cmd {
-    let json = core.export_list().map_err(err)?;
-    std::fs::write(path, json).map_err(err)
+    let csv = path
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("csv"));
+    let text = core.export_list(csv).map_err(err)?;
+    std::fs::write(path, text).map_err(err)
 }
 
 #[tauri::command]
 pub async fn import_list(core: State<'_, Core>, path: PathBuf) -> Cmd<usize> {
-    let json = read_import(&path)?;
-    core.import_list(&json).map_err(err)
+    let text = read_list(&path)?;
+    core.import_list(&text).map_err(err)
 }
 
 #[tauri::command]
@@ -301,6 +330,128 @@ pub async fn get_batch(core: State<'_, Core>, id: String) -> Cmd<Option<BatchInf
 #[tauri::command]
 pub async fn confirm_batch(core: State<'_, Core>, decision: BatchDecision) -> Cmd {
     core.confirm_batch(decision).map_err(err)?;
+    Ok(())
+}
+
+/// A pasted list or a numbered pattern: opens the window to choose from its links.
+#[tauri::command]
+pub async fn batch_from_text(core: State<'_, Core>, text: String) -> Cmd {
+    core.batch_from_text(&text).map_err(err)?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn upsert_queue(core: State<'_, Core>, queue: Queue) -> Cmd {
+    core.upsert_queue(queue).map_err(err)?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn delete_queue(core: State<'_, Core>, id: String) -> Cmd {
+    core.delete_queue(&id).map_err(err)?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn start_queue(core: State<'_, Core>, id: String) -> Cmd {
+    core.start_queue(&id);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn stop_queue(core: State<'_, Core>, id: String) -> Cmd {
+    core.stop_queue(&id);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn assign_to_queue(
+    core: State<'_, Core>,
+    ids: Vec<String>,
+    queue_id: Option<String>,
+) -> Cmd {
+    core.assign_to_queue(&ids, queue_id);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn move_in_queue(core: State<'_, Core>, ids: Vec<String>, delta: i64) -> Cmd {
+    core.move_in_queue(&ids, delta);
+    Ok(())
+}
+
+/// Each queue's next scheduled start, if it has one.
+#[tauri::command]
+pub async fn next_runs(core: State<'_, Core>) -> Cmd<Vec<(String, Option<String>)>> {
+    Ok(core.next_schedule_runs())
+}
+
+#[tauri::command]
+pub async fn pending_post_action(core: State<'_, Core>) -> Cmd<Option<PendingAction>> {
+    Ok(core.pending_post_action())
+}
+
+#[tauri::command]
+pub async fn cancel_post_action(core: State<'_, Core>) -> Cmd {
+    core.cancel_post_action();
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn statistics(core: State<'_, Core>) -> Cmd<tm_core::stats::Statistics> {
+    core.statistics().map_err(err)
+}
+
+#[tauri::command]
+pub async fn clear_statistics(core: State<'_, Core>) -> Cmd {
+    core.clear_statistics().map_err(err)
+}
+
+#[tauri::command]
+pub async fn check_links(core: State<'_, Core>, ids: Vec<String>) -> Cmd<Vec<LinkCheck>> {
+    Ok(core.check_links(&ids).await)
+}
+
+#[tauri::command]
+pub async fn grabber_projects(core: State<'_, Core>) -> Cmd<Vec<GrabberProject>> {
+    Ok(core.grabber_projects())
+}
+
+#[tauri::command]
+pub async fn start_grabber(
+    core: State<'_, Core>,
+    project_id: Option<String>,
+    name: String,
+    config: GrabberConfig,
+) -> Cmd<GrabberProject> {
+    core.start_grabber(project_id, name, config).map_err(err)
+}
+
+#[tauri::command]
+pub async fn stop_grabber(core: State<'_, Core>, id: String) -> Cmd {
+    core.stop_grabber(&id);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn delete_grabber_project(core: State<'_, Core>, id: String) -> Cmd {
+    core.delete_grabber_project(&id).map_err(err)
+}
+
+#[tauri::command]
+pub async fn download_grabbed(
+    core: State<'_, Core>,
+    project_id: String,
+    urls: Vec<String>,
+    save_dir: PathBuf,
+    keep_structure: bool,
+    mode: StartMode,
+) -> Cmd {
+    if !save_dir.is_absolute() {
+        return Err("Choose a folder to save to".into());
+    }
+    core.download_grabbed(&project_id, &urls, Some(save_dir), keep_structure, mode)
+        .map_err(err)?;
     Ok(())
 }
 
@@ -354,11 +505,12 @@ pub async fn video_file_name(
 #[tauri::command]
 pub async fn video_file_exists(
     core: State<'_, Core>,
+    page_url: String,
     save_dir: Option<PathBuf>,
     file_name: String,
     audio: bool,
 ) -> Cmd<bool> {
-    Ok(core.video_file_exists(save_dir, &file_name, audio))
+    Ok(core.video_file_exists(&page_url, save_dir, &file_name, audio))
 }
 
 /// Which video tools (yt-dlp, ffmpeg, ffprobe, Deno) are there, and their versions.

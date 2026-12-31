@@ -58,19 +58,19 @@ Skipped at your request (2026-12-27).
 ## D. Organising
 - [x] Categories with extension rules and folders [2]
 - [x] Custom categories [2]
-- [ ] Multiple queues: concurrency, order, speed limit [5]
-- [ ] Scheduler: once, daily, weekdays; start and stop time [5]
-- [ ] Scheduler wakes the computer [5]
-- [ ] Finish actions: nothing, sound, exit, lock, sleep, hibernate, shut down, command [5]
-- [ ] Cancellable countdown [5]
-- [ ] Site grabber: depth, scope, filters, login, robots.txt, projects [5]
-- [ ] Batch download from patterns or pasted list [5]
-- [ ] Clipboard monitor [5]
-- [ ] Duplicate detection: keep both, overwrite, ask [5]
-- [ ] Trash and restore [5]
-- [ ] Download again [5]
-- [ ] Statistics: today, 7 days, 30 days, all time, top sites, by category [5]
-- [ ] Export and import of list and settings [5]
+- [x] Multiple queues: concurrency, order, speed limit [5]
+- [x] Scheduler: once, daily, weekdays; start and stop time [5]
+- [ ] Scheduler wakes the computer [5] (built; not tried on a sleeping PC)
+- [ ] Finish actions: nothing, sound, exit, lock, sleep, hibernate, shut down, command [5] (built; only exit and command tried)
+- [x] Cancellable countdown [5]
+- [x] Site grabber: depth, scope, filters, login, robots.txt, projects [5]
+- [x] Batch download from patterns or pasted list [5]
+- [ ] Clipboard monitor [5] (built; not tried in the app)
+- [x] Duplicate detection: keep both, overwrite, ask [5]
+- [x] Trash and restore [5]
+- [x] Download again [5]
+- [x] Statistics: today, 7 days, 30 days, all time, top sites, by category [5]
+- [x] Export and import of list and settings [5]
 
 ## E. After download and tools [7]
 - [ ] Extract ZIP, RAR, 7z
@@ -196,11 +196,11 @@ Skipped at your request (2026-12-27).
 - [ ] Refresh expired media URLs
 
 ### Organising [5]
-- [ ] Folder rules by extension and site
-- [ ] Import lists from other download managers
-- [ ] Export history to CSV and JSON
-- [ ] Download link checker
-- [ ] Bandwidth monitor, history, dashboard
+- [x] Folder rules by extension and site
+- [x] Import lists from other download managers
+- [x] Export history to CSV and JSON
+- [x] Download link checker
+- [x] Bandwidth monitor, history, dashboard
 
 ### Torrents [6]
 Skipped at your request (2026-12-27).

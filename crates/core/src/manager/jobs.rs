@@ -20,9 +20,31 @@ use std::time::{Duration, Instant};
 use tm_engine::{
     ConflictPolicy, Credentials, DownloadEvent, DownloadHandle, DownloadRequest, DownloadState,
     EngineConfig, EngineError, ExpectedChecksum, HttpPreference, MediaKind, MediaRequest,
-    ProxyConfig, ResumeState, SegmentStatus, Url, VariantSelection,
+    ProxyConfig, ResumeState, SegmentStatus, SegmentView, Url, VariantSelection,
 };
 use tokio_util::sync::CancellationToken;
+
+/// The item's status for what the engine reports.
+///
+/// Byte counts are read live but the connection count is refreshed only a few times a
+/// second, so "no connections" alone would call the first moment of a transfer a retry:
+/// a connection still at work on a segment means it isn't one.
+fn engine_status(
+    state: DownloadState,
+    connections: u32,
+    downloaded: u64,
+    segments: &[SegmentView],
+) -> Status {
+    let working = segments.iter().any(|s| s.status == SegmentStatus::Active);
+    match state {
+        DownloadState::Probing => Status::Connecting,
+        DownloadState::Downloading if connections == 0 && downloaded > 0 && !working => {
+            Status::Retrying
+        }
+        DownloadState::Finalizing | DownloadState::Merging => Status::Processing,
+        _ => Status::Downloading,
+    }
+}
 
 /// Details window payload.
 #[derive(Debug, Clone, Serialize)]
@@ -127,15 +149,8 @@ impl Job {
         match self {
             Job::Engine(j) => {
                 let s = j.handle.snapshot();
-                let status = match s.state {
-                    DownloadState::Probing => Status::Connecting,
-                    DownloadState::Downloading if s.active_connections == 0 && s.downloaded > 0 => {
-                        Status::Retrying
-                    }
-                    DownloadState::Downloading => Status::Downloading,
-                    DownloadState::Finalizing | DownloadState::Merging => Status::Processing,
-                    _ => Status::Downloading,
-                };
+                let status =
+                    engine_status(s.state, s.active_connections, s.downloaded, &s.segments);
                 let detail = match s.state {
                     DownloadState::Merging => Some("Remuxing with ffmpeg".to_string()),
                     DownloadState::Finalizing => Some("Finishing".to_string()),
@@ -351,6 +366,39 @@ pub(crate) fn proxy_for_linked(s: &Settings, url: &Url, page: Option<&str>) -> P
         }
         _ => proxy_for(s, url),
     }
+}
+
+/// Clients that reach `page`'s site and what it links to as its downloads would: the proxy and
+/// network adapter of Settings. For the site grabber.
+pub(super) fn web_network(s: &Settings, page: &str) -> anyhow::Result<crate::grabber::Network> {
+    let local = crate::network::local_address(&s.connection.network_interface);
+    let proxy = match proxy_config(s) {
+        ProxyConfig::None => None,
+        ProxyConfig::System => None,
+        ProxyConfig::Http { .. } | ProxyConfig::Socks5 { .. } => {
+            let url = proxy_url(s)
+                .filter(|u| reqwest::Proxy::all(u).is_ok())
+                .ok_or_else(|| anyhow::anyhow!("The proxy address in Settings isn't valid"))?;
+            Some(url)
+        }
+    };
+    let (s, page) = (s.clone(), page.to_string());
+    Ok(std::sync::Arc::new(move || {
+        let b = reqwest::Client::builder().local_address(local);
+        match &proxy {
+            Some(proxy) => {
+                let (s, page, proxy) = (s.clone(), page.clone(), proxy.clone());
+                b.proxy(reqwest::Proxy::custom(move |url| {
+                    match proxy_for_linked(&s, url, Some(&page)) {
+                        ProxyConfig::None => None,
+                        _ => Some(proxy.clone()),
+                    }
+                }))
+            }
+            None if matches!(proxy_config(&s), ProxyConfig::None) => b.no_proxy(),
+            None => b,
+        }
+    }))
 }
 
 /// How the app's own requests made outside the download engine (its updates) reach a server.
@@ -780,7 +828,7 @@ fn limiters_for(core: &Core, item: &DownloadItem) -> Vec<Arc<tm_engine::RateLimi
         .unwrap_or_default()
 }
 
-fn build_request(item: &DownloadItem, settings: &Settings) -> Result<DownloadRequest> {
+pub(super) fn build_request(item: &DownloadItem, settings: &Settings) -> Result<DownloadRequest> {
     let value = item
         .request
         .clone()
@@ -2426,6 +2474,35 @@ impl Core {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_transfer_that_has_just_started_is_not_shown_as_retrying() {
+        let segment = |status| SegmentView {
+            start: 0,
+            pos: 10,
+            end: 100,
+            speed: 0,
+            status,
+        };
+        let status = |connections, segments: &[SegmentView]| {
+            engine_status(DownloadState::Downloading, connections, 10, segments)
+        };
+        // The count of connections hasn't caught up with the bytes yet.
+        assert_eq!(
+            status(0, &[segment(SegmentStatus::Active)]),
+            Status::Downloading
+        );
+        // A real retry, and every connection having given up.
+        assert_eq!(
+            status(0, &[segment(SegmentStatus::Retrying)]),
+            Status::Retrying
+        );
+        assert_eq!(status(0, &[segment(SegmentStatus::Idle)]), Status::Retrying);
+        assert_eq!(
+            status(1, &[segment(SegmentStatus::Active)]),
+            Status::Downloading
+        );
+    }
 
     #[test]
     fn a_resumed_video_keeps_its_progress_while_the_page_is_read() {

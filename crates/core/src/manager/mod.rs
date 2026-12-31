@@ -7,6 +7,7 @@
 //! (250 ms), resume checkpoints (2 s) and queue/schedule evaluation (1 s).
 
 mod capture;
+mod check;
 mod control;
 mod extract;
 mod grab;
@@ -21,6 +22,7 @@ pub use capture::{
     BatchDecision, CaptureDecision, NewItem, ONE_AT_A_TIME_QUEUE, StartMode, VideoDecision,
     VideoEntry,
 };
+pub use check::{LinkCheck, LinkState};
 pub use extract::{
     ArchiveNote, ArchiveState, ExtractOutcome, archive_note, is_extractable, open_choice,
     opens_when_finished,
@@ -73,7 +75,6 @@ pub struct Bootstrap {
     pub categories: Vec<Category>,
     pub queues: Vec<Queue>,
     pub settings: Settings,
-    pub grabber_projects: Vec<GrabberProject>,
     pub data_dir: PathBuf,
     pub captures: Vec<CaptureInfo>,
 }
@@ -119,6 +120,10 @@ pub(crate) struct State {
     /// Recent yt-dlp probes by page URL (the in-page menu probes, then picks a format).
     pub video_probes: HashMap<String, (std::time::Instant, serde_json::Value)>,
     pub grabbers: HashMap<String, crate::grabber::CancelFlag>,
+    /// How far each job's bytes are counted into the bandwidth history.
+    pub counted: HashMap<String, u64>,
+    /// Received bytes not yet written to the history.
+    pub traffic: u64,
     pub speed_history: HashMap<String, VecDeque<u64>>,
     /// The speed shown for each running item (see [`ShownSpeed`]).
     pub shown_speed: HashMap<String, ShownSpeed>,
@@ -127,6 +132,27 @@ pub(crate) struct State {
     /// Queues that were running in the previous tick (to detect "queue finished").
     pub queue_was_busy: HashSet<String>,
     pub last_schedule_tick: chrono::NaiveDateTime,
+}
+
+impl State {
+    /// Counts the bytes a running job received since its last progress into the bandwidth
+    /// history.
+    fn count_traffic(&mut self, item: &DownloadItem, p: &Progress) {
+        let counted = self
+            .counted
+            .entry(item.id.clone())
+            .or_insert(item.downloaded);
+        if p.downloaded > *counted {
+            // A torrent checking its files raises the number without receiving anything.
+            if item.kind != ItemKind::Torrent || p.status == Status::Downloading {
+                self.traffic += p.downloaded - *counted;
+            }
+            *counted = p.downloaded;
+        } else if p.status == Status::Downloading && item.kind != ItemKind::Torrent {
+            // Starting over, or a video's next stream: counted from there.
+            *counted = p.downloaded;
+        }
+    }
 }
 
 pub(crate) struct Inner {
@@ -146,7 +172,8 @@ pub(crate) struct Inner {
     /// Power requests of a test, instead of the operating system.
     #[cfg(test)]
     pub power_requests: Mutex<Vec<crate::platform::PowerAction>>,
-    pub post_action_cancel: Mutex<Option<tokio_util::sync::CancellationToken>>,
+    pub countdown: Mutex<Option<queues::Countdown>>,
+    pub wake: Mutex<queues::Wake>,
     /// What happens once every download is done (#467); see `queues.rs`.
     pub when_done: Mutex<queues::WhenDone>,
     /// Last time the browser extension talked to us (ms since epoch, 0 = never).
@@ -283,6 +310,8 @@ impl Core {
             videos: HashMap::new(),
             video_probes: HashMap::new(),
             grabbers: HashMap::new(),
+            counted: HashMap::new(),
+            traffic: 0,
             speed_history: HashMap::new(),
             shown_speed: HashMap::new(),
             dirty: HashSet::new(),
@@ -305,7 +334,8 @@ impl Core {
             clipboard: Mutex::new(None),
             #[cfg(test)]
             power_requests: Mutex::new(Vec::new()),
-            post_action_cancel: Mutex::new(None),
+            countdown: Mutex::new(None),
+            wake: Default::default(),
             when_done: Default::default(),
             ext_seen: std::sync::atomic::AtomicI64::new(
                 std::fs::read_to_string(opts.data_dir.join("extension-seen"))
@@ -450,7 +480,6 @@ impl Core {
             categories: st.categories.clone(),
             queues: st.queues.clone(),
             settings: st.settings.clone(),
-            grabber_projects: self.0.db.grabber_projects().unwrap_or_default(),
             data_dir: self.0.data_dir.clone(),
             captures: st.captures.values().map(|c| c.info.clone()).collect(),
         }
@@ -485,6 +514,15 @@ impl Core {
             let mut s = st.settings.clone();
             s.apply_patch(patch).context("invalid settings")?;
             require_full_path(&s.downloads.default_dir)?;
+            // A rule still being filled in (no site yet) does nothing.
+            for rule in s
+                .downloads
+                .site_folders
+                .iter()
+                .filter(|r| !r.site.trim().is_empty())
+            {
+                require_full_path(&rule.folder)?;
+            }
             st.settings = s.clone();
             s
         };
@@ -823,6 +861,7 @@ impl Core {
                 return Ok(());
             }
             st.starting.insert(id.to_string());
+            st.counted.insert(id.to_string(), item.downloaded);
             item
         };
         // The chosen adapter's address may have changed since the settings were read.
@@ -1236,6 +1275,7 @@ impl Core {
     pub fn statistics(&self) -> Result<crate::stats::Statistics> {
         // Without the sites hidden from them (PR #380), for the page and for agents alike.
         let hidden = self.0.state.lock().settings.hidden_statistics_sites.clone();
+        self.save_traffic();
         Ok(self.0.db.statistics_excluding(&hidden)?)
     }
 
@@ -1375,6 +1415,7 @@ impl Core {
                         h.pop_front();
                     }
                 }
+                st.count_traffic(&item, &p);
                 st.shown_speed
                     .entry(id.clone())
                     .or_default()
@@ -1403,6 +1444,19 @@ impl Core {
 
     /// Persist resume state of running jobs. Each job's checkpoint flushes and fsyncs its
     /// data first, so the stored state never claims bytes that are not on disk.
+    /// Writes the bytes received since the last time into the bandwidth history.
+    fn save_traffic(&self) {
+        let bytes = std::mem::take(&mut self.0.state.lock().traffic);
+        if bytes > 0
+            && let Err(e) = self
+                .0
+                .db
+                .add_traffic(&crate::stats::local_day(now_ms()), bytes)
+        {
+            tracing::warn!("bandwidth history: {e}");
+        }
+    }
+
     pub async fn checkpoint(&self) {
         let jobs: Vec<(String, Job)> = {
             let st = self.0.state.lock();
@@ -1431,6 +1485,7 @@ impl Core {
         {
             tracing::error!("checkpoint failed: {e}");
         }
+        self.save_traffic();
     }
 
     async fn handle_outcome(&self, outcome: JobOutcome) {
@@ -1443,7 +1498,21 @@ impl Core {
             // "Download again" while it ran: the old job's end says nothing about the new one.
             return;
         }
-        self.0.state.lock().jobs.remove(&id);
+        {
+            let mut st = self.0.state.lock();
+            st.jobs.remove(&id);
+            // The bytes since the last progress of a plain file. Videos, streams and torrents end
+            // with a size of their own making (merged, converted, only checked).
+            if let (Some(counted), jobs::JobResult::Completed { size, .. }) =
+                (st.counted.remove(&id), &outcome.result)
+                && st
+                    .items
+                    .get(&id)
+                    .is_some_and(|i| matches!(i.kind, ItemKind::Http | ItemKind::Ftp))
+            {
+                st.traffic += size.saturating_sub(counted);
+            }
+        }
         platform_keep_awake(self);
         match outcome.result {
             jobs::JobResult::Completed { path, size } => {
@@ -1704,7 +1773,7 @@ impl Core {
             },
             move |urls| {
                 if let Some(inner) = weak2.upgrade() {
-                    let _ = inner.events.send(CoreEvent::ClipboardUrls(urls));
+                    Core(inner).copied_links(urls);
                 }
             },
         );
@@ -1786,63 +1855,55 @@ impl Core {
     // ----- import / export -----------------------------------------------------------------------
 
     /// Export the download list (without resume data) as JSON.
-    pub fn export_list(&self) -> Result<String> {
+    /// The downloads (not the trashed ones), as CSV or as JSON that [`Self::import_list`] reads.
+    pub fn export_list(&self, csv: bool) -> Result<String> {
         let st = self.0.state.lock();
         let mut items: Vec<&DownloadItem> = st.items.values().filter(|i| !i.trashed).collect();
         items.sort_by_key(|i| i.added_at);
-        let list: Vec<serde_json::Value> = items
-            .iter()
-            .map(|i| {
-                serde_json::json!({
-                    "url": i.url, "fileName": i.file_name, "saveDir": i.save_dir, "category": i.category,
-                    "description": i.description, "referer": i.referer, "status": i.status, "size": i.size,
-                    "checksum": i.checksum, "kind": i.kind,
-                })
-            })
-            .collect();
-        Ok(serde_json::to_string_pretty(
-            &serde_json::json!({"app": "tmdm", "version": 1, "items": list}),
-        )?)
+        Ok(if csv {
+            crate::lists::to_csv(&items)
+        } else {
+            crate::lists::to_json(&items)?
+        })
     }
 
-    /// Import a list exported by [`export_list`] or a plain text file with one URL per line.
+    /// Adds the downloads of a list file (this app's JSON or CSV, or another download
+    /// manager's) that aren't in the list yet, as "Download later". Returns how many.
     pub fn import_list(&self, text: &str) -> Result<usize> {
-        let urls: Vec<ImportedEntry> =
-            if let Ok(v) = serde_json::from_str::<serde_json::Value>(text) {
-                v["items"]
-                    .as_array()
-                    .map(|a| {
-                        a.iter()
-                            .filter_map(|i| {
-                                Some((
-                                    i["url"].as_str()?.to_string(),
-                                    i["fileName"].as_str().map(String::from),
-                                    i["saveDir"].as_str().map(PathBuf::from),
-                                    i["description"].as_str().map(String::from),
-                                ))
-                            })
-                            .collect()
-                    })
-                    .unwrap_or_default()
-            } else {
-                text.lines()
-                    .map(str::trim)
-                    .filter(|l| l.contains("://") || l.starts_with("magnet:"))
-                    .map(|l| (l.to_string(), None, None, None))
-                    .collect()
-            };
-        let count = urls.len();
-        let entries = urls
+        let settings = self.settings();
+        let mut folders = vec![settings.downloads.default_dir.clone()];
+        folders.extend(
+            settings
+                .downloads
+                .site_folders
+                .iter()
+                .map(|r| r.folder.clone()),
+        );
+        folders.extend(
+            self.0
+                .state
+                .lock()
+                .categories
+                .iter()
+                .filter_map(|c| c.save_dir.clone()),
+        );
+        let entries: Vec<capture::NewItem> = crate::lists::parse(text)
             .into_iter()
-            .map(|(url, name, dir, desc)| capture::NewItem {
-                url,
-                file_name: name,
-                save_dir: dir,
-                description: desc.unwrap_or_default(),
+            .filter(|l| self.already_listed(&l.url).is_none())
+            .map(|l| capture::NewItem {
+                url: l.url,
+                file_name: l.file_name,
+                // A list can come from anyone: it only picks among the download folders.
+                save_dir: l.save_dir.filter(|d| is_within(d, &folders)),
+                referer: l.referer,
+                description: l.description,
                 ..Default::default()
             })
             .collect();
-        self.add_items(entries, StartMode::Later)?;
+        let count = entries.len();
+        if count > 0 {
+            self.add_items(entries, StartMode::Later)?;
+        }
         Ok(count)
     }
 
@@ -1930,8 +1991,19 @@ impl Core {
     }
 }
 
-/// `(url, file name, folder, description)` of an imported list entry.
-type ImportedEntry = (String, Option<String>, Option<PathBuf>, Option<String>);
+/// Whether `dir` is one of `folders` or inside one. A path with `..` is inside none.
+fn is_within(dir: &Path, folders: &[PathBuf]) -> bool {
+    use std::path::Component;
+    !dir.components().any(|c| matches!(c, Component::ParentDir))
+        && folders.iter().any(|folder| {
+            let mut parts = dir.components();
+            folder.components().all(|part| {
+                parts
+                    .next()
+                    .is_some_and(|d| d.as_os_str().eq_ignore_ascii_case(part.as_os_str()))
+            })
+        })
+}
 
 fn platform_keep_awake(core: &Core) {
     let busy = !core.0.state.lock().jobs.is_empty();
@@ -2175,6 +2247,44 @@ mod torrent_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A list file may come from anyone: its folders only count inside the download folders.
+    #[tokio::test]
+    async fn imported_lists_keep_to_the_download_folders() {
+        let tmp = tempfile::tempdir().unwrap();
+        let core = Core::start(CoreOptions {
+            data_dir: tmp.path().join("data"),
+            ipc: false,
+            clipboard: false,
+        })
+        .await
+        .unwrap();
+        let downloads = tmp.path().join("dl");
+        core.update_settings(&serde_json::json!({"downloads": {"defaultDir": downloads}}))
+            .unwrap();
+        let entry = |name: &str, dir: PathBuf| serde_json::json!({"url": format!("https://example.com/{name}"), "saveDir": dir});
+        let list = serde_json::json!({"items": [
+            entry("a.zip", downloads.join("kept")),
+            entry("b.zip", tmp.path().join("startup")),
+            entry("c.zip", downloads.join("..").join("startup")),
+        ]});
+        assert_eq!(core.import_list(&list.to_string()).unwrap(), 3);
+        // Nothing new the second time.
+        assert_eq!(core.import_list(&list.to_string()).unwrap(), 0);
+        let mut items = core.bootstrap().items;
+        items.sort_by(|a, b| a.url.cmp(&b.url));
+        assert_eq!(items[0].save_dir, downloads.join("kept"));
+        assert!(
+            items[1..]
+                .iter()
+                .all(|i| i.save_dir.starts_with(&downloads))
+        );
+        assert!(items.iter().all(|i| i.status == Status::Idle));
+        let csv = core.export_list(true).unwrap();
+        assert!(csv.contains("https://example.com/b.zip"));
+        let json = core.export_list(false).unwrap();
+        assert_eq!(crate::lists::parse(&json).len(), 3);
+    }
 
     /// The shown speed changes once a second and doesn't jump, but starts and stops at once.
     #[test]

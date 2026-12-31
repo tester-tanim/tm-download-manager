@@ -102,13 +102,16 @@ export function visibleItems(
         return i.priority;
     }
   };
+  // A queue shows its downloads in the order it takes them.
+  if (section.kind === "queue") return out.sort((a, b) => b.priority - a.priority || a.position - b.position);
   const sign = sort.descending ? -1 : 1;
   return out.sort((a, b) => {
     const x = value(a);
     const y = value(b);
     const order =
       typeof x === "string" ? x.localeCompare(y as string, undefined, { numeric: true }) : x - (y as number);
-    return order !== 0 ? sign * order : b.addedAt - a.addedAt;
+    // Added in the same moment (a batch): the list's own order, the same way round.
+    return order !== 0 ? sign * order : b.addedAt - a.addedAt || sign * (a.position - b.position);
   });
 }
 

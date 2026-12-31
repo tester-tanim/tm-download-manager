@@ -329,6 +329,14 @@ pub enum PostAction {
     Command(String),
 }
 
+/// A finish action whose countdown is running.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PendingAction {
+    pub action: PostAction,
+    pub seconds: u32,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct GrabberProject {

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { t, type Key } from "../i18n/index.ts";
-import { api, onCoreEvent, pickFolder, pickJsonToOpen, pickJsonToSave } from "../lib/api.ts";
+import { api, onCoreEvent, pickFolder, pickJsonToOpen, pickJsonToSave, pickListToOpen, pickListToSave } from "../lib/api.ts";
 import { formatBytes, formatDate } from "../lib/format.ts";
 import { run, useStore } from "../lib/store.ts";
 import type {
@@ -9,6 +9,7 @@ import type {
   Integration,
   ProxyMode,
   Settings,
+  SiteFolder,
   Theme,
   ToolProgress,
   ToolStatus,
@@ -82,6 +83,10 @@ function General({ s }: { s: Settings }) {
       {check(t("settings.notifications"), "notifications")}
       {check(t("settings.confirmDelete"), "confirmDelete")}
       {check(t("settings.useTrash"), "useTrash")}
+      <Check label={t("settings.clipboard")} checked={s.clipboard.monitor} onChange={(v) => save("clipboard", { monitor: v })} />
+      {s.clipboard.monitor && (
+        <Check label={t("settings.clipboardAsk")} checked={s.clipboard.ask} onChange={(v) => save("clipboard", { ask: v })} />
+      )}
       <div className="form-group">
         {check(t("settings.checkUpdates"), "checkUpdates")}
         <span className="note">{t("update.version", { version })}</span>
@@ -127,7 +132,39 @@ function Downloads({ s }: { s: Settings }) {
       <Check label={t("settings.continueOnStart")} checked={d.continueOnStart} onChange={(v) => save("downloads", { continueOnStart: v })} />
       <Check label={t("settings.serverTime")} checked={d.useServerTimestamp} onChange={(v) => save("downloads", { useServerTimestamp: v })} />
       <Check label={t("settings.motw")} checked={d.markOfTheWeb} onChange={(v) => save("downloads", { markOfTheWeb: v })} />
+      <SiteFolders rules={d.siteFolders} />
     </>
+  );
+}
+
+/** Folders for the downloads of particular sites. */
+function SiteFolders({ rules }: { rules: SiteFolder[] }) {
+  const [site, setSite] = useState("");
+  const put = (siteFolders: SiteFolder[]) => run(api.updateSettings({ downloads: { siteFolders } }));
+  const add = () =>
+    void pickFolder().then(async (folder) => {
+      if (folder && (await put([...rules, { site: site.trim(), folder }]))) setSite("");
+    });
+  return (
+    <div className="form-group">
+      <strong>{t("settings.siteFolders")}</strong>
+      <span className="note">{t("settings.siteFoldersNote")}</span>
+      {rules.map((rule, index) => (
+        <div className="inline" key={`${rule.site} ${rule.folder}`}>
+          <span>{rule.site}</span>
+          <span className="note">{rule.folder}</span>
+          <button type="button" className="button quiet" onClick={() => void put(rules.filter((_, i) => i !== index))}>
+            {t("common.remove")}
+          </button>
+        </div>
+      ))}
+      <div className="inline">
+        <input value={site} placeholder="example.com" aria-label={t("settings.site")} onChange={(e) => setSite(e.target.value)} />
+        <button type="button" className="button" disabled={!site.trim()} onClick={add}>
+          {t("settings.addSite")}
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -311,6 +348,7 @@ function Data({ s }: { s: Settings }) {
   const dataDir = useStore((x) => x.dataDir);
   const [backups, setBackups] = useState<BackupInfo[]>([]);
   const [restoring, setRestoring] = useState(false);
+  const [imported, setImported] = useState<number | null>(null);
   const refresh = () => void api.backups().then(setBackups);
   useEffect(refresh, []);
   return (
@@ -349,12 +387,13 @@ function Data({ s }: { s: Settings }) {
         </button>
       </div>
       <div className="inline">
-        <button type="button" className="button" onClick={() => void pickJsonToSave("tmdm-downloads.json").then((p) => void (p && run(api.exportList(p))))}>
+        <button type="button" className="button" onClick={() => void pickListToSave("tmdm-downloads.json").then((p) => void (p && run(api.exportList(p))))}>
           {t("settings.exportList")}
         </button>
-        <button type="button" className="button" onClick={() => void pickJsonToOpen().then((p) => void (p && run(api.importList(p))))}>
+        <button type="button" className="button" onClick={() => void pickListToOpen().then((p) => void (p && run(api.importList(p).then(setImported))))}>
           {t("settings.importList")}
         </button>
+        {imported !== null && <span role="status">{t("settings.imported", { count: imported })}</span>}
       </div>
       <span className="note">
         {t("settings.dataFolder")}: {dataDir}

@@ -168,6 +168,86 @@ async fn capture_dialog_flow_uses_probed_name() {
     assert_eq!(core.item(&item.id).unwrap().description, "Q3");
 }
 
+/// The bandwidth history counts what was received, once, and Clear empties it.
+#[tokio::test]
+async fn received_bytes_are_counted_by_day() {
+    let server = TestServer::start(ServerConfig::default()).await.unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+    let core = core_in(tmp.path()).await;
+    let mut rx = core.subscribe();
+    let item = core
+        .add_items(
+            vec![NewItem {
+                url: server.url("/file/a.bin?size=300000&seed=4"),
+                ..Default::default()
+            }],
+            StartMode::Now,
+        )
+        .unwrap()
+        .remove(0);
+    wait_completed(&mut rx, &item.id).await;
+    let received = || {
+        let traffic = core.statistics().unwrap().traffic;
+        traffic.iter().map(|d| d.bytes).sum::<u64>()
+    };
+    assert_eq!(received(), 300000);
+    core.checkpoint().await;
+    assert_eq!(received(), 300000);
+    core.clear_statistics().unwrap();
+    assert_eq!(received(), 0);
+
+    // Several at once, finishing between progress reports.
+    let many: Vec<NewItem> = (0..6)
+        .map(|n| NewItem {
+            url: server.url(&format!(
+                "/file/{n}.bin?size=300000&seed={n}&throttle=1048576"
+            )),
+            ..Default::default()
+        })
+        .collect();
+    let ids: Vec<String> = core
+        .add_items(many, StartMode::Now)
+        .unwrap()
+        .into_iter()
+        .map(|i| i.id)
+        .collect();
+    for _ in 0..200 {
+        if ids
+            .iter()
+            .all(|id| core.item(id).unwrap().status == Status::Completed)
+        {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(received(), 1_800_000);
+    core.clear_statistics().unwrap();
+
+    // Paused halfway and resumed: what was there before isn't counted again.
+    let size = 4_u64 << 20;
+    let resumed = core
+        .add_items(
+            vec![NewItem {
+                url: server.url(&format!("/file/r.bin?size={size}&seed=9&throttle=1048576")),
+                ..Default::default()
+            }],
+            StartMode::Now,
+        )
+        .unwrap()
+        .remove(0);
+    wait_downloaded(&core, &resumed.id, 1 << 20).await;
+    core.pause_items(std::slice::from_ref(&resumed.id));
+    wait_paused(&core, &resumed.id).await;
+    core.start_items(std::slice::from_ref(&resumed.id));
+    wait_completed(&mut rx, &resumed.id).await;
+    let counted = received();
+    assert!(
+        counted <= size && counted > size - (512 << 10),
+        "{counted} of {size}"
+    );
+    core.shutdown().await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn pause_then_resume_after_app_restart() {
     let server = TestServer::start(ServerConfig::default()).await.unwrap();
@@ -974,11 +1054,33 @@ async fn batch_pattern_expands() {
     let tmp = tempfile::tempdir().unwrap();
     let core = core_in(tmp.path()).await;
     let batch = core
-        .batch_from_pattern("https://example.com/file[01-12].zip")
+        .batch_from_text("https://example.com/file[01-12].zip")
         .unwrap();
     assert_eq!(batch.entries.len(), 12);
     assert_eq!(batch.entries[0].file_name, "file01.zip");
     assert_eq!(batch.entries[0].category, "compressed");
+
+    // A pasted list: links among text, the same one twice, and a range in a word of its own.
+    let pasted = "see https://example.com/a.zip, or (https://example.com/b.zip).\n\
+                  https://example.com/a.zip\nnot [1-9] a link\n\
+                  <a href=\"https://example.com/[x-z].iso\">";
+    let batch = core.batch_from_text(pasted).unwrap();
+    let urls: Vec<&str> = batch.entries.iter().map(|e| e.url.as_str()).collect();
+    assert_eq!(
+        urls,
+        [
+            "https://example.com/a.zip",
+            "https://example.com/b.zip",
+            "https://example.com/x.iso",
+            "https://example.com/y.iso",
+            "https://example.com/z.iso",
+        ]
+    );
+    assert!(core.batch_from_text("no links here").is_err());
+    assert!(
+        core.batch_from_text("https://example.com/[1-20000]")
+            .is_err()
+    );
 }
 
 #[tokio::test]
@@ -1989,12 +2091,21 @@ async fn downloading_again_while_it_runs_finishes() {
     assert_eq!(left, 1, "nothing unfinished stays behind");
 }
 
-/// Whether the action for the end ran (here: exiting TM Download Manager) since the last call.
+/// Whether the countdown to the action for the end (here: exiting TM Download Manager) started
+/// since the last call.
 fn exit_asked(rx: &mut broadcast::Receiver<CoreEvent>) -> bool {
     let mut asked = false;
     loop {
         match rx.try_recv() {
-            Ok(e) => asked |= matches!(e, CoreEvent::ExitRequested),
+            Ok(e) => {
+                asked |= matches!(
+                    e,
+                    CoreEvent::PostActionPending {
+                        action: PostAction::Exit,
+                        ..
+                    }
+                )
+            }
             Err(broadcast::error::TryRecvError::Lagged(_)) => {}
             Err(_) => return asked,
         }
@@ -2052,6 +2163,8 @@ async fn the_action_for_the_end_waits_for_every_download() {
     }
     assert!(fired);
     assert_eq!(core.when_done(), PostAction::None, "once only");
+    core.cancel_post_action();
+    assert!(core.pending_post_action().is_none());
     core.shutdown().await;
 }
 
