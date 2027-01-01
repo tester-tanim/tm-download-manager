@@ -1,6 +1,6 @@
 {
   "name": "tmdm-extension",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "private": true,
   "description": "TM Download Manager browser integration (Chromium MV3 + Firefox MV3)",
   "license": "MIT",
