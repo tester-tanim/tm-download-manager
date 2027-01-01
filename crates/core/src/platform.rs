@@ -328,7 +328,32 @@ mod imp {
         }
     }
 
-    pub fn play_sound(_file: Option<&Path>) {}
+    /// Linux has no call for this: the first player that works is used.
+    pub fn play_sound(file: Option<&Path>) {
+        const DEFAULT: &str = "/usr/share/sounds/freedesktop/stereo/complete.oga";
+        let file = file.unwrap_or(Path::new(DEFAULT)).to_path_buf();
+        std::thread::spawn(move || {
+            for player in ["pw-play", "paplay", "aplay"] {
+                // aplay plays the noise of anything that isn't a WAV.
+                if player == "aplay"
+                    && file
+                        .extension()
+                        .is_none_or(|e| !e.eq_ignore_ascii_case("wav"))
+                {
+                    continue;
+                }
+                let played = Command::new(player)
+                    .arg(&file)
+                    .stdin(std::process::Stdio::null())
+                    .stdout(std::process::Stdio::null())
+                    .stderr(std::process::Stdio::null())
+                    .status();
+                if played.is_ok_and(|s| s.success()) {
+                    return;
+                }
+            }
+        });
+    }
 }
 
 #[cfg(target_os = "macos")]

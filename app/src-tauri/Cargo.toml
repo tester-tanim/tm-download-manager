@@ -28,6 +28,7 @@ tm-core = { path = "../../crates/core" }
 tm-native-host = { path = "../../crates/native-host", default-features = false }
 reqwest = { workspace = true }
 serde = { workspace = true }
+chrono = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true }
 tracing = { workspace = true }

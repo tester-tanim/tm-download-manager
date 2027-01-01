@@ -80,14 +80,64 @@ jobs:
         run: >-
           gh release upload $env:TAG
           extension/build/tmdm-chromium.zip extension/build/tmdm-firefox.zip
+  # After the Windows job, so that both add to one draft and one latest.json.
+  linux:
+    needs: release
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install the Rust version in rust-toolchain.toml
+        run: rustup toolchain install --no-self-update
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Install the desktop libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
+      - name: Build the browser extension
+        working-directory: extension
+        run: |
+          npm ci
+          npm run build
+      - name: Build the native messaging host
+        run: sh scripts/sidecar.sh
+      - name: Install UI dependencies
+        working-directory: app
+        run: npm ci
+      - name: Build, sign and upload
+        uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          projectPath: app
+          tagName: ${{ github.ref_name }}
+          releaseName: TM Download Manager ${{ github.ref_name }}
+          releaseDraft: true
+          args: --config src-tauri/tauri.release.conf.json
+
+  publish:
+    needs: [release, linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
       - name: Publish the release
         shell: pwsh
         env:
+          GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }}
         run: |
           $names = (gh release view $env:TAG --json assets | ConvertFrom-Json).assets.name
-          foreach ($need in '*.exe', '*.msi', 'latest.json', 'tmdm-chromium.zip', 'tmdm-firefox.zip') {
+          foreach ($need in '*.exe', '*.msi', '*.deb', '*.rpm', 'latest.json', 'tmdm-chromium.zip', 'tmdm-firefox.zip') {
             if (-not ($names -like $need)) { throw "$need is missing from the release" }
           }
           gh release edit $env:TAG --draft=false --latest

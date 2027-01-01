@@ -310,12 +310,53 @@ pub async fn close_window(window: WebviewWindow) -> Cmd {
     window.close().map_err(err)
 }
 
+/// The tray's, notifications' and window titles' words in the interface's language.
+#[tauri::command]
+pub async fn set_shell_texts(
+    app: AppHandle,
+    texts: std::collections::HashMap<String, String>,
+) -> Cmd {
+    crate::texts::set(texts);
+    crate::tray::translate(&app);
+    Ok(())
+}
+
+/// Opens or closes the mini window ("mini") or the drop zone ("drop").
+#[tauri::command]
+pub async fn toggle_panel(app: AppHandle, panel: String) -> Cmd {
+    let view = match panel.as_str() {
+        "mini" => crate::windows::View::Mini,
+        "drop" => crate::windows::View::Drop,
+        _ => return Err("Unknown panel".into()),
+    };
+    crate::windows::toggle(&app, view);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn show_main(app: AppHandle) -> Cmd {
+    crate::windows::show_main(&app);
+    Ok(())
+}
+
+/// Plays the sound for `kind`, as it is set now.
+#[tauri::command]
+pub async fn try_sound(core: State<'_, Core>, kind: String) -> Cmd {
+    crate::play(&core.settings(), &kind);
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn integration_status(
     app: AppHandle,
     core: State<'_, Core>,
 ) -> Cmd<crate::integration::Integration> {
     Ok(crate::integration::status(&app, &core))
+}
+
+#[tauri::command]
+pub async fn open_extension_folder(app: AppHandle) -> Cmd {
+    crate::integration::open_extension_folder(&app)
 }
 
 #[tauri::command]

@@ -1,15 +1,48 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ArrowDown, ArrowUp } from "lucide-react";
-import { memo, useEffect, useRef, type MouseEvent } from "react";
-import { t } from "../i18n/index.ts";
+import { memo, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from "react";
+import { locale, t } from "../i18n/index.ts";
 import { formatBytes, formatDate, formatDuration, formatSpeed, fractionOf } from "../lib/format.ts";
-import { select, type SortKey } from "../lib/list.ts";
-import { useStore } from "../lib/store.ts";
+import { api } from "../lib/api.ts";
+import { COLUMNS, columnsOf, gridOf, widthOf, type Column } from "../lib/columns.ts";
+import { select } from "../lib/list.ts";
+import { run, useStore } from "../lib/store.ts";
 import type { Item } from "../lib/types.ts";
 import { archiveText } from "./Archive.tsx";
 import { CategoryIcon } from "./common.tsx";
 
-const COLUMNS: Exclude<SortKey, "priority">[] = ["fileName", "size", "status", "speed", "eta", "addedAt"];
+const ROW = { comfortable: 46, compact: 32 };
+const NONE: string[] = [];
+const USUAL: Record<string, number> = {};
+
+const STATES = ["idle", "queued", "connecting", "downloading", "retrying", "paused", "processing", "completed", "failed"] as const;
+const measured = new Map<string, Record<string, number>>();
+
+/** Widths in which the longest texts of the language fit; its words and dates differ a lot in length. */
+function widthsFor(language: string): Record<string, number> {
+  const known = measured.get(language);
+  if (known) return known;
+  const pen = document.createElement("canvas").getContext("2d")!;
+  const body = getComputedStyle(document.body);
+  pen.font = `${body.fontSize} ${body.fontFamily}`;
+  const longest = (texts: string[]) => Math.max(...texts.map((text) => pen.measureText(text).width));
+  const year = new Date().getFullYear();
+  const samples: Partial<Record<Column, string[]>> = {
+    addedAt: Array.from({ length: 12 }, (_, month) => formatDate(new Date(year, month, 28, 22, 58).getTime())),
+    status: STATES.map((s) => `${t(`status.${s}`)} · ${t("percent", { n: 100 })}`),
+    size: [formatBytes(888.88 * 1024 ** 2)],
+    speed: [formatSpeed(888.88 * 1024 ** 2)],
+    eta: [formatDuration(23 * 3600 + 58 * 60), formatDuration(58 * 60 + 58)],
+  };
+  const widths: Record<string, number> = {};
+  for (const column of COLUMNS) {
+    // The cell's padding, and for the heading the arrow that shows the order.
+    const needed = Math.max(longest(samples[column] ?? [""]) + 24, longest([t(`col.${column}`)]) + 40);
+    widths[column] = Math.max(widthOf(column, USUAL), Math.ceil(needed));
+  }
+  measured.set(language, widths);
+  return widths;
+}
 
 interface Props {
   items: Item[];
@@ -20,6 +53,7 @@ interface Props {
 
 const Row = memo(function Row({
   item,
+  columns,
   top,
   selected,
   index,
@@ -28,6 +62,7 @@ const Row = memo(function Row({
   onContext,
 }: {
   item: Item;
+  columns: readonly Column[];
   top: number;
   selected: boolean;
   index: number;
@@ -47,7 +82,28 @@ const Row = memo(function Row({
         ? archiveText(note)
         : item.status === "completed" && item.error
           ? t("after.unscanned")
-          : (progress?.detail ?? `${t(`status.${item.status}`)}${percent === null ? "" : ` · ${percent}%`}`);
+          : (progress?.detail ?? `${t(`status.${item.status}`)}${percent === null ? "" : ` · ${t("percent", { n: percent })}`}`);
+  const cell = (column: Column) => {
+    switch (column) {
+      case "size":
+        return formatBytes(item.size ?? (item.downloaded || null));
+      case "speed":
+        return progress ? formatSpeed(progress.speed) : "—";
+      case "eta":
+        return progress ? formatDuration(progress.etaSecs) : "—";
+      case "addedAt":
+        return formatDate(item.addedAt);
+      case "status":
+        return (
+          <>
+            <div className="status-text">{detail}</div>
+            <div className={`bar ${item.status}`}>
+              <i style={{ width: `${percent ?? 0}%` }} />
+            </div>
+          </>
+        );
+    }
+  };
   return (
     <div
       role="row"
@@ -61,28 +117,14 @@ const Row = memo(function Row({
     >
       <div role="gridcell" className="td name" title={item.url}>
         <CategoryIcon name={category?.icon ?? "other"} />
-        <span>{item.fileName}</span>
+        <span dir="auto">{item.fileName}</span>
       </div>
-      <div role="gridcell" className="td">
-        {formatBytes(item.size ?? (item.downloaded || null))}
-      </div>
-      <div role="gridcell" className={`td${item.status === "failed" ? " failed-text" : ""}`} title={detail}>
-        <div className="td" style={{ padding: 0 }}>
-          {detail}
+      {columns.map((column) => (
+        <div key={column} role="gridcell" dir={column === "status" && item.status === "failed" ? "auto" : undefined} title={column === "status" ? detail : undefined}
+          className={`td${column === "status" && item.status === "failed" ? " failed-text" : ""}`}>
+          {cell(column)}
         </div>
-        <div className={`bar ${item.status}`}>
-          <i style={{ width: `${percent ?? 0}%` }} />
-        </div>
-      </div>
-      <div role="gridcell" className="td">
-        {progress ? formatSpeed(progress.speed) : "—"}
-      </div>
-      <div role="gridcell" className="td">
-        {progress ? formatDuration(progress.etaSecs) : "—"}
-      </div>
-      <div role="gridcell" className="td">
-        {formatDate(item.addedAt)}
-      </div>
+      ))}
     </div>
   );
 });
@@ -94,12 +136,43 @@ export function DownloadTable({ items, emptyText, onOpen, onMenu }: Props) {
   const ordered = useStore((s) => s.section.kind === "queue");
   const selected = useStore((s) => s.selected);
   const anchor = useStore((s) => s.anchor);
+  const look = useStore((s) => s.settings?.appearance);
+  const columns = useMemo(() => columnsOf(look?.visibleColumns ?? NONE), [look?.visibleColumns]);
+  /** The widths while a column's edge is dragged; saved when it is let go. */
+  const [dragged, setDragged] = useState<Record<string, number> | null>(null);
+  const chosen = dragged ?? look?.columnWidths ?? USUAL;
+  const widths = { ...widthsFor(locale()), ...chosen };
+  const grid = gridOf(columns, widths);
+  const height = ROW[look?.density ?? "comfortable"];
   const rows = useVirtualizer({
     count: items.length,
     getScrollElement: () => parent.current,
-    estimateSize: () => 46,
+    estimateSize: () => height,
     overscan: 8,
   });
+
+  useEffect(() => rows.measure(), [height, rows]);
+
+  const resize = (key: Column | "fileName", e: PointerEvent<HTMLSpanElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const handle = e.currentTarget;
+    const from = e.clientX;
+    const before = handle.parentElement!.offsetWidth;
+    const sign = document.documentElement.dir === "rtl" ? -1 : 1;
+    let next = chosen;
+    handle.setPointerCapture(e.pointerId);
+    const move = (m: globalThis.PointerEvent) => {
+      const width = widthOf(key, { [key]: Math.round(before + sign * (m.clientX - from)) });
+      setDragged((next = { ...chosen, [key]: width }));
+    };
+    const end = () => {
+      handle.removeEventListener("pointermove", move);
+      void run(api.updateSettings({ appearance: { columnWidths: next } })).then(() => setDragged(null));
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("lostpointercapture", end, { once: true });
+  };
 
   const choose = (id: string, keys: { ctrl: boolean; shift: boolean }) => {
     const s = useStore.getState();
@@ -131,13 +204,13 @@ export function DownloadTable({ items, emptyText, onOpen, onMenu }: Props) {
   }, [items, rows]);
 
   return (
-    <div ref={parent} className="table" role="grid" aria-multiselectable aria-rowcount={items.length + 1} tabIndex={0}>
+    <div ref={parent} className="table" role="grid" aria-multiselectable aria-rowcount={items.length + 1} aria-label={t("side.all")} tabIndex={0}
+      style={{ "--columns": grid.template, "--list-width": `${grid.min}px` } as CSSProperties}>
       <div className="tr thead" role="row">
-        {COLUMNS.map((key) => (
+        {(["fileName", ...columns] as const).map((key) => (
+          <div key={key} className="th" role="columnheader"
+            aria-sort={!ordered && sort.key === key ? (sort.descending ? "descending" : "ascending") : "none"}>
           <button
-            key={key}
-            role="columnheader"
-            aria-sort={!ordered && sort.key === key ? (sort.descending ? "descending" : "ascending") : "none"}
             disabled={ordered}
             onClick={() =>
               useStore.setState({
@@ -145,9 +218,11 @@ export function DownloadTable({ items, emptyText, onOpen, onMenu }: Props) {
               })
             }
           >
-            {t(`col.${key}` as const)}
+            <span>{t(`col.${key}` as const)}</span>
             {!ordered && sort.key === key && (sort.descending ? <ArrowDown size={12} /> : <ArrowUp size={12} />)}
           </button>
+          <span className="grip" onPointerDown={(e) => resize(key, e)} />
+          </div>
         ))}
       </div>
       {items.length === 0 ? (
@@ -156,13 +231,14 @@ export function DownloadTable({ items, emptyText, onOpen, onMenu }: Props) {
           <span>{emptyText.hint}</span>
         </div>
       ) : (
-        <div style={{ height: rows.getTotalSize(), position: "relative", minWidth: 940 }}>
+        <div style={{ height: rows.getTotalSize(), position: "relative", minWidth: grid.min }}>
           {rows.getVirtualItems().map((v) => {
             const item = items[v.index]!;
             return (
               <Row
                 key={item.id}
                 item={item}
+                columns={columns}
                 index={v.index}
                 top={v.start}
                 selected={selected.has(item.id)}

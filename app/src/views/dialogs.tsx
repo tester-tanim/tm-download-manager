@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
+import { encode } from "uqr";
 import { t } from "../i18n/index.ts";
 import { api, pickFolder } from "../lib/api.ts";
 import { linksIn } from "../lib/list.ts";
@@ -247,6 +248,33 @@ export function CategoryDialog({ category, onClose }: { category: Category | nul
           <button className="button primary">{t("common.save")}</button>
         </div>
       </form>
+    </Dialog>
+  );
+}
+
+/** The longest address a QR code holds that a phone can still read from a screen. */
+const QR_MAX = 1200;
+
+export function QrDialog({ url, onClose }: { url: string; onClose: () => void }) {
+  const code = useMemo(() => (url.length <= QR_MAX ? encode(url, { border: 2 }) : null), [url]);
+  const path = code?.data.flatMap((row, y) => row.flatMap((dark, x) => (dark ? `M${x} ${y}h1v1h-1z` : []))).join("");
+  return (
+    <Dialog onClose={onClose} label={t("qr.title")}>
+      <div className="form">
+        <h1>{t("qr.title")}</h1>
+        {code ? (
+          <svg className="qr" viewBox={`0 0 ${code.size} ${code.size}`} role="img" aria-label={t("qr.title")}>
+            <path d={path} />
+          </svg>
+        ) : (
+          <span className="error">{t("qr.tooLong")}</span>
+        )}
+        <span className="note break" dir="ltr">{url}</span>
+        <span className="note">{t("qr.note")}</span>
+        <div className="actions">
+          <button type="button" className="button primary" data-autofocus onClick={onClose}>{t("common.close")}</button>
+        </div>
+      </div>
     </Dialog>
   );
 }

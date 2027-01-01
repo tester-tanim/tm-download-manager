@@ -6,15 +6,20 @@
     "main",
     "capture-*",
     "details-*",
+    "progress-*",
     "complete-*",
     "batch-*",
     "video-*",
-    "countdown-*"
+    "countdown-*",
+    "mini-*",
+    "drop-*"
   ],
   "permissions": [
     "core:default",
     "core:window:allow-set-title",
     "core:window:allow-set-size",
+    "core:window:allow-set-position",
+    "core:window:allow-start-dragging",
     "dialog:allow-open",
     "dialog:allow-save"
   ]

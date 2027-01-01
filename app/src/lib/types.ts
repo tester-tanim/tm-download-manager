@@ -278,7 +278,7 @@ export interface BackupInfo {
   size: number;
 }
 
-export type Theme = "system" | "dark" | "light";
+export type Theme = "system" | "dark" | "light" | "scheduled";
 export type ProxyMode = "none" | "system" | "http" | "socks5";
 export type Conflict = "ask" | "rename" | "overwrite";
 
@@ -341,13 +341,53 @@ export interface Settings {
     closeToTray: boolean;
     showCaptureDialog: boolean;
     showCompletionDialog: boolean;
+    skipDialogForCategorized: boolean;
+    showProgressWindow: boolean;
+    progressWindowInBackgroundOnly: boolean;
+    completionWindowInBackgroundOnly: boolean;
+    noCompletionWindowForQueues: boolean;
+    removeDeletedFiles: boolean;
+    removeFinishedAfterDays: number;
+    removeFinishedAtOnce: boolean;
+    hideTrayIcon: boolean;
     notifications: boolean;
+    notifyCompleted: boolean;
+    notifyFailed: boolean;
+    language: string;
+    calendar: "jalali" | "gregorian";
     confirmDelete: boolean;
     useTrash: boolean;
     checkUpdates: boolean;
     backupKeep: number;
   };
-  appearance: { theme: Theme };
+  appearance: {
+    theme: Theme;
+    lightFrom: string;
+    darkFrom: string;
+    accent: string;
+    customAccent: string;
+    density: "comfortable" | "compact";
+    motion: "system" | "full" | "reduced";
+    reduceTransparency: boolean;
+    uiScale: number;
+    visibleColumns: string[];
+    columnWidths: Record<string, number>;
+    hiddenTools: string[];
+  };
+  sounds: {
+    enabled: boolean;
+    onComplete: boolean;
+    onFailed: boolean;
+    onQueueDone: boolean;
+    onAdded: boolean;
+    customComplete: string;
+    customFailed: string;
+    customQueue: string;
+    customAdded: string;
+  };
+  shortcuts: Record<string, string>;
+  onboardingDone: boolean;
+  lastSeenVersion: string;
   archives: { autoExtract: boolean; deleteAfter: boolean; passwords: string[] };
   antivirus: {
     enabled: boolean;
@@ -367,6 +407,8 @@ export interface Settings {
     maxSimultaneous: number;
     speedLimit: number;
     speedLimiterEnabled: boolean;
+    speedPresets: number[];
+    limiterOffOnStart: boolean;
     continueOnStart: boolean;
     useServerTimestamp: boolean;
     markOfTheWeb: boolean;
@@ -571,6 +613,8 @@ export interface ToolProgress {
   tool: string;
   downloaded: number;
   total: number | null;
+  /** The tool is installed. */
+  done: boolean;
 }
 
 export type CoreEvent =

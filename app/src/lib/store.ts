@@ -1,6 +1,8 @@
 import { listen } from "@tauri-apps/api/event";
 import { create } from "zustand";
 import { api, onCoreEvent } from "./api.ts";
+import { pick, t, useLanguage, type Key } from "../i18n/index.ts";
+import { paint } from "./theme.ts";
 import { NO_FILTERS, type Filters, type Section, type Sort } from "./list.ts";
 import type { Category, CoreEvent, Item, Progress, Queue, Settings, UpdateStatus } from "./types.ts";
 
@@ -21,6 +23,11 @@ interface State {
   selected: ReadonlySet<string>;
   anchor: string | null;
   error: string | null;
+  /** What the texts on screen are in; a change draws everything again. */
+  language: string;
+  /** `null` until the shell has said. */
+  locked: boolean | null;
+  hasPassword: boolean;
   /** The total speed once a second, the last two minutes (for the statistics). */
   bandwidth: number[];
 }
@@ -42,6 +49,9 @@ export const useStore = create<State>(() => ({
   selected: new Set(),
   anchor: null,
   error: null,
+  language: "",
+  locked: null,
+  hasPassword: false,
   bandwidth: [],
 }));
 
@@ -124,17 +134,26 @@ export function apply(event: CoreEvent): void {
 }
 
 /** Loads the list and follows the core's events. Events that arrive meanwhile are applied after. */
-export async function connect(): Promise<void> {
+export async function connect(isMain: boolean): Promise<void> {
   const early: CoreEvent[] = [];
   let loaded = false;
-  await onCoreEvent((e) => (loaded ? apply(e) : early.push(e)));
+  await onCoreEvent((e) => (!loaded ? early.push(e) : useStore.getState().locked ? 0 : apply(e)));
   // The shell fell behind and dropped events: read everything again.
   await listen("resync", () => void run(load()));
   await listen<UpdateStatus>("update", (e) => set({ update: e.payload }));
-  await load();
+  await listen<boolean>("locked", (e) => {
+    if (e.payload) set({ locked: true, items: new Map(), progress: new Map(), selected: new Set(), ready: false });
+    else void run(load()).then(() => set({ locked: false }));
+  });
+  const lock = await api.lockState();
+  set({ hasPassword: lock.hasPassword });
+  // A locked main window has nothing to show until it is opened.
+  const waiting = lock.locked && isMain;
+  if (!waiting) await load();
+  set({ locked: waiting });
   loaded = true;
   early.forEach(apply);
-  set({ update: await api.updateStatus() });
+  if (!waiting) set({ update: await api.updateStatus() });
   setInterval(sampleBandwidth, 1000);
 }
 
@@ -159,19 +178,57 @@ async function load(): Promise<void> {
   });
 }
 
-/** Follows the system when the theme is "system". */
-export function applyTheme(): () => void {
+/** Keeps the colours as Settings, the system and the clock want them. */
+export function applyTheme(): void {
   const media = window.matchMedia("(prefers-color-scheme: dark)");
-  const paint = () => {
-    const theme = useStore.getState().settings?.appearance.theme ?? "system";
-    const dark = theme === "dark" || (theme === "system" && media.matches);
-    document.documentElement.dataset.theme = dark ? "dark" : "light";
+  const now = () => paint(useStore.getState().settings, media.matches);
+  now();
+  media.addEventListener("change", now);
+  useStore.subscribe((s, before) => s.settings !== before.settings && now());
+  setInterval(() => useStore.getState().settings?.appearance.theme === "scheduled" && now(), 10_000);
+}
+
+const SHELL_TEXTS: Record<string, Key> = {
+  "shell.open": "shell.open",
+  "shell.addUrl": "shell.addUrl",
+  "shell.resumeAll": "toolbar.resumeAll",
+  "shell.pauseAll": "toolbar.pauseAll",
+  "shell.mini": "panel.mini",
+  "shell.dropZone": "panel.drop",
+  "shell.lock": "lock.now",
+  "shell.exit": "shell.exit",
+  "shell.downloading": "shell.downloading",
+  "shell.complete": "done.title",
+  "shell.failed": "shell.failed",
+  "shell.capture": "capture.title",
+  "shell.details": "shell.details",
+  "shell.progress": "status.downloading",
+  "shell.batch": "batch.title",
+  "shell.video": "shell.video",
+};
+
+/** The language last used, for a locked app, which can't read its settings. */
+const REMEMBERED = "tmdm.language";
+
+/** Loads the language Settings ask for and follows it when it changes. */
+export async function applyLanguage(isMain: boolean): Promise<void> {
+  let asked = "";
+  const change = async () => {
+    const general = useStore.getState().settings?.general;
+    const chosen = general ? general.language : (localStorage.getItem(REMEMBERED) ?? "");
+    const code = pick(chosen, navigator.languages);
+    const calendar = general?.calendar ?? "jalali";
+    const id = code === "fa" ? `${code}/${calendar}` : code;
+    if (id === asked) return;
+    asked = id;
+    await useLanguage(code, calendar);
+    if (general) localStorage.setItem(REMEMBERED, general.language);
+    set({ language: id });
+    if (isMain) {
+      const words = Object.entries(SHELL_TEXTS).map(([name, key]) => [name, t(key)]);
+      void run(api.setShellTexts(Object.fromEntries(words)));
+    }
   };
-  paint();
-  media.addEventListener("change", paint);
-  const stop = useStore.subscribe(paint);
-  return () => {
-    media.removeEventListener("change", paint);
-    stop();
-  };
+  await change();
+  useStore.subscribe((s, before) => s.settings !== before.settings && void change());
 }

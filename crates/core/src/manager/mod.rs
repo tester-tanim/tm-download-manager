@@ -6,6 +6,7 @@
 //! back through an outcome channel; a few periodic tasks drive progress events
 //! (250 ms), resume checkpoints (2 s) and queue/schedule evaluation (1 s).
 
+mod applock;
 mod capture;
 mod check;
 mod extract;

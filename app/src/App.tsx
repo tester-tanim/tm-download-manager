@@ -1,24 +1,27 @@
-import { Filter, Pause, Play, Plus, Settings, Trash2 } from "lucide-react";
-import { useEffect, useMemo, useState, type DragEvent } from "react";
-import { t } from "./i18n/index.ts";
+import { CircleHelp, Filter, Pause, PictureInPicture2, Play, Plus, Settings, SquareArrowDown, Trash2 } from "lucide-react";
+import { useEffect, useMemo, useState, type DragEvent, type ReactNode } from "react";
+import { given, t, type Key } from "./i18n/index.ts";
 import { api } from "./lib/api.ts";
-import { formatBytes, formatSpeed } from "./lib/format.ts";
+import { filePath, formatBytes, formatSpeed } from "./lib/format.ts";
 import { isRunning, linksIn, NO_FILTERS, visibleItems } from "./lib/list.ts";
+import { actionFor, pressed, WHILE_TYPING, type Action } from "./lib/shortcuts.ts";
 import { run, useStore } from "./lib/store.ts";
 import type { Category, Item, Queue } from "./lib/types.ts";
 import { ContextMenu, type MenuEntry } from "./views/ContextMenu.tsx";
 import { DetailsPane } from "./views/Details.tsx";
-import { AddUrl, CategoryDialog, DeleteDialog, Properties } from "./views/dialogs.tsx";
+import { AddUrl, CategoryDialog, DeleteDialog, Properties, QrDialog } from "./views/dialogs.tsx";
 import { DownloadTable } from "./views/DownloadTable.tsx";
 import { GrabberDialog } from "./views/Grabber.tsx";
 import { NEW_QUEUE, QueueBar, QueueDialog } from "./views/Queues.tsx";
-import { SettingsDialog } from "./views/SettingsDialog.tsx";
+import { HelpDialog, type HelpTab } from "./views/Help.tsx";
+import { redraws, SettingsDialog } from "./views/SettingsDialog.tsx";
 import { Sidebar } from "./views/Sidebar.tsx";
 import { StatisticsDialog } from "./views/Statistics.tsx";
 import { ArchiveDialog } from "./views/Archive.tsx";
 import { MediaDialog } from "./views/Media.tsx";
 import { BatchDialog, LinkCheckDialog } from "./views/Tools.tsx";
 import { UpdateDialog } from "./views/Update.tsx";
+import { Welcome } from "./views/Welcome.tsx";
 
 type Open =
   | { kind: "add"; url: string }
@@ -26,6 +29,8 @@ type Open =
   | { kind: "props"; item: Item }
   | { kind: "category"; category: Category | null }
   | { kind: "settings" }
+  | { kind: "help"; tab: HelpTab }
+  | { kind: "qr"; url: string }
   | { kind: "update" }
   | { kind: "queue"; queue: Queue }
   | { kind: "batch" | "grabber" | "statistics" }
@@ -56,7 +61,10 @@ export function App() {
   const update = useStore((s) => s.update);
   const queues = useStore((s) => s.queues);
   const error = useStore((s) => s.error);
-  const [dialog, setDialog] = useState<Open>(null);
+  const version = useStore((s) => s.version);
+  const hidden = settings?.appearance.hiddenTools ?? [];
+  // A new language draws everything again: Settings, where it was chosen, stays open.
+  const [dialog, setDialog] = useState<Open>(redraws.settings ? { kind: "settings" } : null);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const [showFilters, setShowFilters] = useState(false);
   const [dropping, setDropping] = useState(false);
@@ -98,27 +106,52 @@ export function App() {
     } else setDialog({ kind: "delete", items: list });
   };
 
+  // Once after an update: what the new version brings.
+  const seen = settings?.lastSeenVersion;
+  const introduced = settings?.onboardingDone;
+  useEffect(() => {
+    if (!introduced || !version || seen === version) return;
+    setDialog((open) => open ?? { kind: "help", tab: "new" });
+    void run(api.updateSettings({ lastSeenVersion: version }));
+  }, [introduced, seen, version]);
+
+  const actions: Record<Action, () => void> = {
+    addUrl: () => setDialog({ kind: "add", url: "" }),
+    paste: () =>
+      void navigator.clipboard.readText().then((text) => {
+        const [link] = linksIn(text);
+        if (link) setDialog({ kind: "add", url: link });
+      }),
+    search: () => document.getElementById("search")?.focus(),
+    toggle: () => {
+      if (chosen.length) void run(pausable.length ? api.pauseItems(ids(pausable)) : api.startItems(ids(startable)));
+    },
+    open: () => chosen[0] && openItem(chosen[0]),
+    delete: () => askDelete(chosen),
+    selectAll: () => useStore.setState({ selected: new Set(ids(visible)) }),
+    clear: () => useStore.setState({ selected: new Set() }),
+    resumeAll: () => void run(api.resumeAll()),
+    pauseAll: () => void run(api.pauseAll()),
+    mini: () => void run(api.togglePanel("mini")),
+    drop: () => void run(api.togglePanel("drop")),
+    lock: () => void run(api.lockNow()),
+    settings: () => setDialog({ kind: "settings" }),
+    help: () => setDialog({ kind: "help", tab: "help" }),
+  };
+
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      const typing = (e.target as HTMLElement).closest("input, select, textarea, dialog, .menu");
-      if (e.ctrlKey && e.key.toLowerCase() === "n") setDialog({ kind: "add", url: "" });
-      else if (e.ctrlKey && e.key.toLowerCase() === "f") document.getElementById("search")?.focus();
-      else if (e.ctrlKey && e.key === ",") setDialog({ kind: "settings" });
-      else if (typing) return;
-      else if (e.ctrlKey && e.key.toLowerCase() === "a") useStore.setState({ selected: new Set(ids(visible)) });
-      else if (e.ctrlKey && e.key.toLowerCase() === "v") {
-        void navigator.clipboard.readText().then((text) => {
-          const [link] = linksIn(text);
-          if (link) setDialog({ kind: "add", url: link });
-        });
-      } else if (e.key === "Delete") askDelete(chosen);
-      else if (e.key === " " && chosen.length) {
-        void run(pausable.length ? api.pauseItems(ids(pausable)) : api.startItems(ids(startable)));
-      } else if (e.key === "Enter" && chosen[0]) openItem(chosen[0]);
-      else if ((e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) && chosen.length) {
+      const target = e.target as HTMLElement;
+      if (target.closest("dialog, .menu")) return;
+      const typing = target.closest("input, select, textarea");
+      const keys = pressed(e);
+      const action = actionFor(keys, settings?.shortcuts ?? {});
+      // Enter and Space press the button that has the focus.
+      if ((keys === "Enter" || keys === "Space") && target.closest("button, summary, a")) return;
+      if (action && (!typing || WHILE_TYPING.has(action))) actions[action]();
+      else if (!typing && (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) && chosen.length) {
         setMenu({ x: window.innerWidth / 3, y: window.innerHeight / 3 });
-      } else if (e.key === "Escape") useStore.setState({ selected: new Set() });
-      else return;
+      } else return;
       e.preventDefault();
     };
     window.addEventListener("keydown", key);
@@ -172,7 +205,7 @@ export function App() {
     if (done.length) {
       out.push({
         label: t("menu.convert"),
-        action: () => setDialog({ kind: "media", paths: done.map((i) => `${i.saveDir}\\${i.fileName}`) }),
+        action: () => setDialog({ kind: "media", paths: done.map((i) => filePath(i.saveDir, i.fileName)) }),
       });
     }
     const failed = startable.filter((i) => i.status === "failed");
@@ -182,6 +215,7 @@ export function App() {
     if (one) {
       out.push({ label: t("menu.redownload"), action: () => void run(api.redownload(one.id)) });
       out.push({ label: t("menu.copyUrl"), action: () => void navigator.clipboard.writeText(one.url) });
+      out.push({ label: t("menu.qr"), action: () => setDialog({ kind: "qr", url: one.url }) });
       out.push({ label: t("menu.details"), action: () => void run(api.openDetails(one.id)) });
       out.push({ label: t("menu.properties"), action: () => setDialog({ kind: "props", item: one }) });
     }
@@ -200,7 +234,7 @@ export function App() {
     out.push("separator", { heading: t("menu.queue") });
     for (const q of queues) {
       out.push({
-        label: q.name,
+        label: given(q.name),
         checked: chosen.every((i) => i.queueId === q.id),
         action: () => void run(api.assignToQueue(ids(chosen), q.id)),
       });
@@ -228,6 +262,17 @@ export function App() {
         ? { title: t("empty.trash"), hint: "" }
         : { title: "", hint: t("empty.noMatch") };
 
+  /** The buttons between "Add URL" and the search; Settings › Appearance can hide each. */
+  const tools: { id: string; label: Key; icon?: ReactNode; run: () => void; disabled?: boolean; bare?: boolean }[] = [
+    { id: "resume", label: "toolbar.resume", icon: <Play size={15} />, disabled: !startable.length, run: () => void run(api.startItems(ids(startable))) },
+    { id: "pause", label: "toolbar.pause", icon: <Pause size={15} />, disabled: !pausable.length, run: () => void run(api.pauseItems(ids(pausable))) },
+    { id: "delete", label: "toolbar.delete", icon: <Trash2 size={15} />, disabled: !chosen.length, run: actions.delete },
+    { id: "resumeAll", label: "toolbar.resumeAll", run: actions.resumeAll },
+    { id: "pauseAll", label: "toolbar.pauseAll", run: actions.pauseAll },
+    { id: "mini", label: "panel.mini", icon: <PictureInPicture2 size={15} />, bare: true, run: actions.mini },
+    { id: "drop", label: "panel.drop", icon: <SquareArrowDown size={15} />, bare: true, run: actions.drop },
+  ];
+
   const setFilter = (patch: Partial<typeof filters>) => useStore.setState({ filters: { ...filters, ...patch } });
 
   return (
@@ -245,21 +290,15 @@ export function App() {
         <button className="button primary" onClick={() => setDialog({ kind: "add", url: "" })}>
           <Plus size={16} /> {t("toolbar.addUrl")}
         </button>
-        <button className="button" disabled={!startable.length} onClick={() => void run(api.startItems(ids(startable)))}>
-          <Play size={15} /> <span className="label-text">{t("toolbar.resume")}</span>
-        </button>
-        <button className="button" disabled={!pausable.length} onClick={() => void run(api.pauseItems(ids(pausable)))}>
-          <Pause size={15} /> <span className="label-text">{t("toolbar.pause")}</span>
-        </button>
-        <button className="button" disabled={!chosen.length} onClick={() => askDelete(chosen)}>
-          <Trash2 size={15} /> <span className="label-text">{t("toolbar.delete")}</span>
-        </button>
-        <button className="button quiet" onClick={() => void run(api.resumeAll())}>
-          <span className="label-text">{t("toolbar.resumeAll")}</span>
-        </button>
-        <button className="button quiet" onClick={() => void run(api.pauseAll())}>
-          <span className="label-text">{t("toolbar.pauseAll")}</span>
-        </button>
+        {tools
+          .filter((tool) => !hidden.includes(tool.id))
+          .map((tool) => (
+            <button key={tool.id} className={tool.icon && !tool.bare ? "button" : "button quiet"} disabled={tool.disabled}
+              title={t(tool.label)} aria-label={t(tool.label)} onClick={tool.run}>
+              {tool.icon}
+              {!tool.bare && <span className={tool.icon ? "label-text" : undefined}>{t(tool.label)}</span>}
+            </button>
+          ))}
         <input
           id="search"
           className="search"
@@ -269,9 +308,16 @@ export function App() {
           value={search}
           onChange={(e) => useStore.setState({ search: e.target.value })}
         />
-        <button className="button" aria-pressed={showFilters} title={t("toolbar.filters")} aria-label={t("toolbar.filters")} onClick={() => setShowFilters(!showFilters)}>
-          <Filter size={15} />
-        </button>
+        {!hidden.includes("filters") && (
+          <button className="button" aria-pressed={showFilters} title={t("toolbar.filters")} aria-label={t("toolbar.filters")} onClick={() => setShowFilters(!showFilters)}>
+            <Filter size={15} />
+          </button>
+        )}
+        {!hidden.includes("help") && (
+          <button className="button" title={t("help.title")} aria-label={t("help.title")} onClick={actions.help}>
+            <CircleHelp size={15} />
+          </button>
+        )}
         <button className="button" title={t("toolbar.settings")} aria-label={t("toolbar.settings")} onClick={() => setDialog({ kind: "settings" })}>
           <Settings size={15} />
         </button>
@@ -314,7 +360,7 @@ export function App() {
       </main>
 
       <footer className="statusbar">
-        <span>{t("status.items", { count: visible.length })} · {formatBytes(totalBytes)}</span>
+        <span role="status">{t("status.items", { count: visible.length })} · {formatBytes(totalBytes)}</span>
         {chosen.length > 1 && <span>{t("status.selected", { count: chosen.length })}</span>}
         <span>{t("status.active", { count: running.length })}</span>
         <span className="spacer">↓ {formatSpeed(totalSpeed)}</span>
@@ -338,7 +384,7 @@ export function App() {
               }}
             >
               <option value={0}>{t("status.noLimit")}</option>
-              {[...new Set([settings.downloads.speedLimit, 10 << 20, 5 << 20, 2 << 20, 1 << 20, 512 << 10, 128 << 10])]
+              {[...new Set([settings.downloads.speedLimit, ...settings.downloads.speedPresets])]
                 .filter((v) => v > 0)
                 .sort((a, b) => b - a)
                 .map((v) => (
@@ -357,6 +403,9 @@ export function App() {
       {dialog?.kind === "props" && <Properties item={dialog.item} onClose={() => setDialog(null)} />}
       {dialog?.kind === "category" && <CategoryDialog category={dialog.category} onClose={() => setDialog(null)} />}
       {dialog?.kind === "settings" && <SettingsDialog onClose={() => setDialog(null)} />}
+      {dialog?.kind === "help" && <HelpDialog initial={dialog.tab} onClose={() => setDialog(null)} />}
+      {dialog?.kind === "qr" && <QrDialog url={dialog.url} onClose={() => setDialog(null)} />}
+      {settings && !settings.onboardingDone && <Welcome settings={settings} />}
       {dialog?.kind === "update" && <UpdateDialog onClose={() => setDialog(null)} />}
       {dialog?.kind === "queue" && <QueueDialog queue={dialog.queue} onClose={() => setDialog(null)} />}
       {dialog?.kind === "batch" && <BatchDialog onClose={() => setDialog(null)} />}

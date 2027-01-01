@@ -34,11 +34,11 @@ function JobRow({ job }: { job: MediaJob }) {
       : job.state === "failed"
         ? problemText(job.problem)
         : job.state === "running" && job.progress !== null
-          ? `${Math.floor(job.progress * 100)}%`
+          ? t("percent", { n: Math.floor(job.progress * 100) })
           : t(`media.${job.state}` as Key);
   return (
     <tr>
-      <td className="break">{job.output?.split("\\").pop() ?? job.name}</td>
+      <td className="break">{job.output?.split(/[\\/]/).pop() ?? job.name}</td>
       <td className={job.state === "failed" ? "error" : ""} title={job.detail ?? undefined} role="status">
         {text}
       </td>

@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
-import { t } from "../i18n/index.ts";
+import { useEffect, useRef, useState } from "react";
+import { formatNumber, t } from "../i18n/index.ts";
 import { api } from "../lib/api.ts";
-import { formatBytes, formatDate, formatSpeed } from "../lib/format.ts";
+import { filePath, formatBytes, formatDate, formatSpeed } from "../lib/format.ts";
 import { isRunning } from "../lib/list.ts";
 import { useStore } from "../lib/store.ts";
 import type { Activity, Item, ItemDetails, Segment } from "../lib/types.ts";
@@ -31,10 +31,11 @@ export function useDetails(id: string | null): ItemDetails | null {
   return details?.item.id === id ? details : null;
 }
 
-export function FileMap({ segments, size }: { segments: Segment[]; size: number | null }) {
+export function FileMap({ segments, size, done }: { segments: Segment[]; size: number | null; done: boolean }) {
   const end = size ?? Math.max(1, ...segments.map((s) => s.pos));
   return (
     <svg className="filemap" viewBox="0 0 1000 16" preserveAspectRatio="none" role="img" aria-label={t("details.fileMap")}>
+      {done && <rect width="1000" height="16" fill="var(--good)" />}
       {segments.map((s) => (
         <rect
           key={s.start}
@@ -60,6 +61,9 @@ export function SpeedGraph({ samples }: { samples: number[] }) {
   return (
     <figure style={{ margin: 0 }}>
       <svg className="graph" viewBox="0 0 600 56" preserveAspectRatio="none" role="img" aria-label={t("details.speedGraph")}>
+        {samples.length > 1 && (
+          <polygon points={`0,56 ${points} ${((samples.length - 1) / 239) * 600},56`} fill="currentColor" opacity="0.14" />
+        )}
         <polyline points={points} fill="none" stroke="currentColor" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
       </svg>
       <figcaption className="note">
@@ -75,7 +79,7 @@ export function General({ item }: { item: Item }) {
   const note = item.status === "completed" ? item.request?.archive : undefined;
   const rows: [string, string | null][] = [
     [t("details.address"), item.url],
-    [t("details.savedTo"), `${item.saveDir}\\${item.fileName}`],
+    [t("details.savedTo"), filePath(item.saveDir, item.fileName)],
     [t("details.downloaded"), `${formatBytes(item.downloaded)} / ${formatBytes(item.size)}`],
     [t("details.resume"), resume],
     [t("details.added"), formatDate(item.addedAt)],
@@ -101,12 +105,18 @@ export function General({ item }: { item: Item }) {
 
 export function Connections({ details }: { details: ItemDetails }) {
   const { item, segments, speedHistory } = details;
+  const active = segments.filter((s) => s.state === "active");
+  // Connections come and go: the table keeps its height, so that what is below doesn't jump.
+  const most = useRef({ id: "", rows: 0 });
+  if (most.current.id !== item.id || !isRunning(item.status)) most.current = { id: item.id, rows: 0 };
+  most.current.rows = Math.max(most.current.rows, active.length);
   return (
     <>
-      <FileMap segments={segments} size={item.size} />
+      <FileMap segments={segments} size={item.size} done={item.status === "completed"} />
       <SpeedGraph samples={speedHistory} />
       {isRunning(item.status) ? (
-        <table className="grid-table">
+        <div style={{ minHeight: (most.current.rows + 1) * 26 }}>
+        <table className="grid-table connections">
           <thead>
             <tr>
               <th>{t("details.connection")}</th>
@@ -115,19 +125,18 @@ export function Connections({ details }: { details: ItemDetails }) {
             </tr>
           </thead>
           <tbody>
-            {segments
-              .filter((s) => s.state === "active")
-              .map((s, i) => (
-                <tr key={s.start}>
-                  <td>{i + 1}</td>
-                  <td>{formatBytes(s.pos - s.start)}</td>
-                  <td>{formatSpeed(s.speed)}</td>
-                </tr>
-              ))}
+            {active.map((s, i) => (
+              <tr key={s.start}>
+                <td>{formatNumber(i + 1)}</td>
+                <td>{formatBytes(s.pos - s.start)}</td>
+                <td>{formatSpeed(s.speed)}</td>
+              </tr>
+            ))}
           </tbody>
         </table>
+        </div>
       ) : (
-        <p className="note">{t("details.noConnections")}</p>
+        item.status !== "completed" && <p className="note">{t("details.noConnections")}</p>
       )}
     </>
   );

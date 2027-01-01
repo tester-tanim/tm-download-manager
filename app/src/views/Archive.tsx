@@ -271,7 +271,7 @@ export function ZipPeek({ id, folder }: { id: string; folder: string }) {
             action:
               state?.state === "running" ? (
                 <button type="button" className="button quiet" onClick={() => void api.cancelZipFile(id, f.index)}>
-                  {Math.floor(state.share * 100)}% · {t("common.cancel")}
+                  {t("percent", { n: Math.floor(state.share * 100) })} · {t("common.cancel")}
                 </button>
               ) : state?.state === "done" ? (
                 <span className="note">{t("settings.saved")}</span>

@@ -38,6 +38,14 @@ import type {
 export const api = {
   bootstrap: () => invoke<Bootstrap>("bootstrap"),
   updateSettings: (patch: unknown) => invoke<void>("update_settings", { patch }),
+  setShellTexts: (texts: Record<string, string>) => invoke<void>("set_shell_texts", { texts }),
+  togglePanel: (panel: "mini" | "drop") => invoke<void>("toggle_panel", { panel }),
+  showMain: () => invoke<void>("show_main"),
+  trySound: (kind: string) => invoke<void>("try_sound", { kind }),
+  lockState: () => invoke<{ hasPassword: boolean; locked: boolean }>("lock_state"),
+  lockNow: () => invoke<void>("lock_now"),
+  unlock: (password: string) => invoke<boolean>("unlock", { password }),
+  setPassword: (current: string, next: string) => invoke<void>("set_password", { current, new: next }),
   addUrl: (url: string, username?: string, password?: string, checksum?: string) =>
     invoke<Capture>("add_url", { url, username, password, checksum }),
   getCapture: (id: string) => invoke<Capture | null>("get_capture", { id }),
@@ -97,6 +105,7 @@ export const api = {
     invoke<void>("download_grabbed", { projectId, urls, saveDir, keepStructure, mode }),
   integrationStatus: () => invoke<Integration>("integration_status"),
   repairIntegration: () => invoke<void>("repair_integration"),
+  openExtensionFolder: () => invoke<void>("open_extension_folder"),
   openVideoUrl: (url: string) => invoke<void>("open_video_url", { url }),
   getVideo: (id: string) => invoke<VideoRequest | null>("get_video", { id }),
   probeVideo: (url: string) => invoke<VideoProbe>("probe_video", { url }),
@@ -146,6 +155,12 @@ export const pickFiles = async (): Promise<string[]> => (await open({ multiple: 
 
 export async function pickProgram(): Promise<string | null> {
   const picked = await open({ filters: [{ name: "Programs", extensions: ["exe"] }] });
+  return typeof picked === "string" ? picked : null;
+}
+
+/** Windows plays WAV files without another program. */
+export async function pickSound(): Promise<string | null> {
+  const picked = await open({ filters: [{ name: "WAV", extensions: ["wav"] }] });
   return typeof picked === "string" ? picked : null;
 }
 

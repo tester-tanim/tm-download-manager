@@ -24,6 +24,7 @@ chrono = { workspace = true }
 uuid = { workspace = true }
 regex = { workspace = true }
 sha2 = { workspace = true }
+pbkdf2 = { version = "0.13", features = ["hmac"] }
 tempfile = { workspace = true }
 rusqlite = { version = "0.44", features = ["bundled"] }
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
@@ -47,6 +48,14 @@ tar = "0.4"
 lzma-rust2 = { version = "0.26", default-features = false, features = ["std", "xz", "optimization"] }
 bzip2 = "0.6"
 ruzstd = "0.9"
+
+[target.'cfg(not(windows))'.dependencies]
+# Encrypts stored passwords (Windows has DPAPI); already in the tree through rustls.
+aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# Reading the clipboard on Wayland, besides X11.
+arboard = { version = "3.6", default-features = false, features = ["wayland-data-control"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Power", "Win32_System_Shutdown", "Win32_Security", "Win32_Security_Cryptography", "Win32_System_Threading", "Win32_System_JobObjects", "Win32_UI_WindowsAndMessaging", "Win32_System_RemoteDesktop", "Win32_System_DataExchange", "Win32_Media_Audio"] }

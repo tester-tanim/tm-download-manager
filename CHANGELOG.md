@@ -2,6 +2,33 @@
 
 One `## x.y.z` section for each release, with `### What's new` and `### Fixed`. The section becomes the release notes on GitHub and the notes the app shows before updating. The Release workflow fails without it.
 
+## 0.4.0
+
+### What's new
+
+- 20 languages, among them বাংলা, العربية, Español, Français, Deutsch, 日本語 and 中文: Settings >
+  Appearance. The app starts in the language of your computer.
+- A new, brighter logo.
+- Your own look: accent colours, a theme that turns dark by the clock, the size of the interface,
+  and the columns of the list.
+- A mini window with the running downloads, and a drop zone for links; both stay on top.
+- A password for the app, keyboard shortcuts you can change, and a help page.
+- TM Download Manager for Linux: `.deb` and `.rpm` packages.
+- A progress window opens when a download starts: percent, speed, time left, and every connection
+  under "Show details". Settings > General turns it off.
+- The browser extension comes with the app, with nothing else to download: the first start and
+  Settings > Browsers open its folder.
+- New settings: which sounds play, clearing completed downloads from the list, starting known file
+  types without asking, the speeds in the status bar, and hiding the tray icon.
+
+### Fixed
+
+- The sounds for a completed, failed or added download never played.
+- Your own sound file was only used for queues.
+- The small windows cut off text or left empty space: each is now as tall as its content.
+- With a large interface size, some buttons were out of reach.
+- Sizes and speeds were written backwards in Arabic and Persian.
+
 ## 0.3.0
 
 ### What's new

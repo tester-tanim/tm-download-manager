@@ -71,6 +71,9 @@ export function matches(item: Item, search: string, filters: Filters, now: numbe
   return true;
 }
 
+/** Names in the reader's order, numbers by value. One for all: making them is slow. */
+const names = new Intl.Collator(undefined, { numeric: true });
+
 export function visibleItems(
   items: Iterable<Item>,
   progress: ReadonlyMap<string, Progress>,
@@ -109,7 +112,7 @@ export function visibleItems(
     const x = value(a);
     const y = value(b);
     const order =
-      typeof x === "string" ? x.localeCompare(y as string, undefined, { numeric: true }) : x - (y as number);
+      typeof x === "string" ? names.compare(x, y as string) : x - (y as number);
     // Added in the same moment (a batch): the list's own order, the same way round.
     return order !== 0 ? sign * order : b.addedAt - a.addedAt || sign * (a.position - b.position);
   });

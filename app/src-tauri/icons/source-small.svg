@@ -1,15 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
-  <!-- The icon for 20-32 px: no margin and heavier letters, so "TM" stays readable. -->
+  <!-- The icon for 20-32 px: no margin and heavier strokes, so the arrow stays readable. -->
   <defs>
     <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#b8fdf0"/>
-      <stop offset="0.5" stop-color="#6ed3c9"/>
-      <stop offset="1" stop-color="#27928e"/>
+      <stop offset="0" stop-color="#00d0b0"/>
+      <stop offset="0.45" stop-color="#0a7cff"/>
+      <stop offset="1" stop-color="#5b1fff"/>
     </linearGradient>
   </defs>
   <rect width="1024" height="1024" rx="232" fill="url(#tile)"/>
-  <g fill="none" stroke="#0b2127" stroke-width="124" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M136 320H388M262 320V704"/>
-    <path d="M558 704V320L723 512L888 320V704"/>
+  <g fill="none" stroke-width="128" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M208 848V416L512 720L816 416V848" stroke="#ffffff"/>
+    <path d="M320 192H704M512 192V512" stroke="#ffe01a"/>
   </g>
 </svg>

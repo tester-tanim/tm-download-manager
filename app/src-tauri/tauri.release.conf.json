@@ -2,12 +2,22 @@
   "$schema": "https://schema.tauri.app/config/2",
   "bundle": {
     "createUpdaterArtifacts": true,
-    "externalBin": ["binaries/tmdm-native-host"],
+    "externalBin": [
+      "binaries/tmdm-native-host"
+    ],
     "windows": {
       "wix": {
-        "fragmentPaths": ["windows/host.wxs"],
-        "componentGroupRefs": ["NativeHostActions"]
+        "fragmentPaths": [
+          "windows/host.wxs"
+        ],
+        "componentGroupRefs": [
+          "NativeHostActions"
+        ]
       }
+    },
+    "resources": {
+      "../../extension/build/chromium": "extension/chromium",
+      "../../extension/build/firefox": "extension/firefox"
     }
   }
 }

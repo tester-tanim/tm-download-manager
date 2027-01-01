@@ -1,11 +1,14 @@
 // The secondary windows: "Download file", download details and "Download complete".
 
-import { getCurrentWindow, LogicalSize } from "@tauri-apps/api/window";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { t } from "./i18n/index.ts";
+import { CheckCircle2 } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { formatNumber, given, t, type Key } from "./i18n/index.ts";
 import { api, pickFolder } from "./lib/api.ts";
-import { formatBytes } from "./lib/format.ts";
+import { fitWindow } from "./lib/fit.ts";
+import { formatBytes, formatDuration, formatSpeed, fractionOf } from "./lib/format.ts";
+import { isRunning } from "./lib/list.ts";
 import { run, useStore } from "./lib/store.ts";
 import type { Batch, Capture, Conflict, StartMode } from "./lib/types.ts";
 import { Extract, ZipPeek } from "./views/Archive.tsx";
@@ -13,6 +16,22 @@ import { Check, Field } from "./views/common.tsx";
 import { Connections, General, useDetails } from "./views/Details.tsx";
 
 const close = () => void api.closeWindow();
+
+/** The content of a small window, which is always just as tall as this. */
+function Fitted({ onSubmit, children }: { onSubmit?: (e: FormEvent) => void; children: ReactNode }) {
+  const content = useRef<HTMLDivElement>(null);
+  useEffect(() => (content.current ? fitWindow(content.current) : undefined), []);
+  const body = (
+    <div className="form" ref={content}>
+      {children}
+    </div>
+  );
+  return onSubmit ? (
+    <form className="window" onSubmit={onSubmit}>{body}</form>
+  ) : (
+    <div className="window">{body}</div>
+  );
+}
 
 export function CaptureWindow({ id }: { id: string }) {
   const [capture, setCapture] = useState<Capture | null>(null);
@@ -73,7 +92,7 @@ export function CaptureWindow({ id }: { id: string }) {
   };
 
   return (
-    <form className="window form" onSubmit={submit}>
+    <Fitted onSubmit={submit}>
       <div className="note" style={{ overflowWrap: "anywhere" }}>
         {capture.url}
       </div>
@@ -102,7 +121,7 @@ export function CaptureWindow({ id }: { id: string }) {
           <select value={picked} onChange={(e) => setCategory(e.target.value)}>
             {categories.map((c) => (
               <option key={c.id} value={c.id}>
-                {c.name}
+                {given(c.name)}
               </option>
             ))}
           </select>
@@ -122,10 +141,7 @@ export function CaptureWindow({ id }: { id: string }) {
           {!inside && (
             <div className="inline">
               <button type="button" className="button"
-                onClick={() => {
-                  setInside(true);
-                  void getCurrentWindow().setSize(new LogicalSize(600, 620));
-                }}>
+                onClick={() => setInside(true)}>
                 {t("zip.inside")}
               </button>
             </div>
@@ -170,7 +186,7 @@ export function CaptureWindow({ id }: { id: string }) {
           <select value={queueId} style={{ width: "auto" }} aria-label={t("capture.queue")} onChange={(e) => setQueueId(e.target.value)}>
             {queues.map((q) => (
               <option key={q.id} value={q.id}>
-                {q.name}
+                {given(q.name)}
               </option>
             ))}
           </select>
@@ -183,7 +199,7 @@ export function CaptureWindow({ id }: { id: string }) {
         </button>
         <button className="button primary">{t("capture.start")}</button>
       </div>
-    </form>
+    </Fitted>
   );
 }
 
@@ -195,7 +211,7 @@ export function DetailsWindow({ id }: { id: string }) {
   }, [item?.fileName]);
   if (!details || !item) return null;
   return (
-    <div className="window form">
+    <Fitted>
       <h1>{item.fileName}</h1>
       <General item={item} />
       <Connections details={details} />
@@ -214,7 +230,83 @@ export function DetailsWindow({ id }: { id: string }) {
           {t("common.close")}
         </button>
       </div>
-    </div>
+    </Fitted>
+  );
+}
+
+/** What a running download is doing, opened by itself when it starts. */
+export function ProgressWindow({ id }: { id: string }) {
+  const details = useDetails(id);
+  const progress = useStore((s) => s.progress.get(id));
+  const error = useStore((s) => s.error);
+  const [open, setOpen] = useState(false);
+  const item = details?.item;
+  const share = item ? fractionOf(progress?.downloaded ?? item.downloaded, item.size, progress?.fraction) : null;
+  const percent = share === null ? null : Math.floor(share * 100);
+  const title = item && (percent === null ? item.fileName : `${percent}% ${item.fileName}`);
+  useEffect(() => {
+    if (title) void getCurrentWindow().setTitle(title);
+  }, [title]);
+  if (!details || !item) return null;
+  const running = isRunning(item.status) || item.status === "queued";
+  const done = progress?.downloaded ?? item.downloaded;
+  const facts: [Key, string][] = [
+    ["col.status", progress?.detail ?? t(`status.${item.status}`)],
+    ["details.speed", formatSpeed(running ? (progress?.speed ?? 0) : 0)],
+    ["details.downloaded", `${formatBytes(done)} / ${formatBytes(item.size)}`],
+    ["col.eta", formatDuration(running ? progress?.etaSecs : null)],
+    [
+      "details.resume",
+      t(item.resumable === null ? "details.resumeUnknown" : item.resumable ? "details.resumeYes" : "details.resumeNo"),
+    ],
+  ];
+  return (
+    <Fitted>
+      <div className="headline">
+        <h1>{item.fileName}</h1>
+        {percent !== null && <span className="percent">{formatNumber(percent)}%</span>}
+      </div>
+      <span className="note one-line" title={item.url}>
+        {item.url}
+      </span>
+      <div className={`bar large ${item.status}`} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent ?? undefined}>
+        <i style={{ width: `${percent ?? 0}%` }} />
+      </div>
+      <dl className="facts pairs">
+        {facts.map(([label, value]) => (
+          <div key={label} style={{ display: "contents" }}>
+            <dt>{t(label)}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {(item.error ?? error) && <span className="error">{item.error ?? error}</span>}
+      {open && <Connections details={details} />}
+      <div className="actions">
+        <button className="button start" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {open ? t("progress.hideDetails") : t("progress.showDetails")}
+        </button>
+        {running ? (
+          <button className="button" onClick={() => void run(api.pauseItems([id]))}>
+            {t("menu.pause")}
+          </button>
+        ) : (
+          item.status !== "completed" && (
+            <button className="button primary" onClick={() => void run(api.startItems([id]))}>
+              {t("menu.resume")}
+            </button>
+          )
+        )}
+        <button className="button" onClick={close}>
+          {t("progress.hide")}
+        </button>
+        {running && (
+          <button className="button" onClick={() => void run(api.pauseItems([id])).then((ok) => ok && close())}>
+            {t("progress.stop")}
+          </button>
+        )}
+      </div>
+    </Fitted>
   );
 }
 
@@ -224,12 +316,18 @@ export function CompleteWindow({ id }: { id: string }) {
   useEffect(() => void api.isArchive(id).then(setArchive), [id]);
   if (!item) return null;
   return (
-    <div className="window form">
-      <h1>{t("done.title")}</h1>
+    <Fitted>
+      <div className="headline done">
+        <CheckCircle2 size={22} aria-hidden />
+        <h1>{t("done.title")}</h1>
+      </div>
       <strong style={{ overflowWrap: "anywhere" }}>{item.fileName}</strong>
-      <span className="note">
-        {formatBytes(item.size ?? item.downloaded)} · {item.saveDir}
-      </span>
+      <dl className="facts">
+        <dt>{t("capture.size")}</dt>
+        <dd>{formatBytes(item.size ?? item.downloaded)}</dd>
+        <dt>{t("details.savedTo")}</dt>
+        <dd>{item.saveDir}</dd>
+      </dl>
       {item.error && <span className="warning">{item.error}</span>}
       {archive && <Extract item={item} />}
       <div className="actions">
@@ -243,7 +341,7 @@ export function CompleteWindow({ id }: { id: string }) {
           {t("done.open")}
         </button>
       </div>
-    </div>
+    </Fitted>
   );
 }
 
@@ -311,7 +409,7 @@ export function BatchWindow({ id }: { id: string }) {
           <select value={queueId} style={{ width: "auto" }} aria-label={t("capture.queue")} onChange={(e) => setQueueId(e.target.value)}>
             {queues.map((q) => (
               <option key={q.id} value={q.id}>
-                {q.name}
+                {given(q.name)}
               </option>
             ))}
           </select>

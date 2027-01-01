@@ -7,7 +7,7 @@
 //      TMDM_E2E_BROWSERS=chromium[,chrome] registry keys to register (Windows).
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -123,6 +123,10 @@ try {
   });
   const regStatus = JSON.parse(reg);
   assert.ok(regStatus.every((s) => s.registered && s.pointsToThisHost), `registration failed: ${reg}`);
+  // Off Windows a browser with a profile folder of its own looks for hosts in that folder.
+  if (process.platform !== 'win32') {
+    for (const { location } of regStatus) cpSync(location, join(profile, 'NativeMessagingHosts'), { recursive: true });
+  }
   console.log(`  registered host for: ${regStatus.map((s) => `${s.browser} (${s.location})`).join(', ')}`);
 
   const t0 = Date.now();

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { t, type Key } from "../i18n/index.ts";
+import { formatNumber, t, type Key } from "../i18n/index.ts";
 import { api } from "../lib/api.ts";
 import { formatBytes, formatSpeed } from "../lib/format.ts";
 import { run, useStore } from "../lib/store.ts";
@@ -92,15 +92,15 @@ function Totals({ title, rows, name }: { title: string; rows: Total[]; name: (ke
       <thead>
         <tr>
           <th>{title}</th>
-          <th>{t("stats.files")}</th>
-          <th>{t("stats.size")}</th>
+          <th className="number">{t("stats.files")}</th>
+          <th className="number">{t("stats.size")}</th>
         </tr>
       </thead>
       <tbody>
         {rows.map((r) => (
           <tr key={r.key}>
             <td>{name(r.key)}</td>
-            <td className="number">{r.files.toLocaleString()}</td>
+            <td className="number">{formatNumber(r.files)}</td>
             <td className="number">{formatBytes(r.bytes)}</td>
           </tr>
         ))}
@@ -134,7 +134,7 @@ export function StatisticsDialog({ onClose }: { onClose: () => void }) {
                   <div key={label} className="tile">
                     <span className="note">{t(label)}</span>
                     <strong>{formatBytes(sum.bytes)}</strong>
-                    <span className="note">{t("stats.count", { count: sum.files.toLocaleString() })}</span>
+                    <span className="note">{t("stats.count", { count: sum.files })}</span>
                   </div>
                 );
               })}

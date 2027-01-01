@@ -5,8 +5,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter, Manager, Wry};
 use tm_core::manager::Core;
+
+use crate::texts::text;
+use crate::windows::View;
 
 pub const TRAY_ID: &str = "tmdm";
 const IDLE: &[u8] = include_bytes!("../icons/tray-idle.png");
@@ -14,24 +17,41 @@ const BUSY: &[u8] = include_bytes!("../icons/tray-busy.png");
 
 static BUSY_SHOWN: AtomicBool = AtomicBool::new(false);
 
-pub fn create(app: &AppHandle) -> tauri::Result<()> {
-    let item = |id: &str, text: &str| MenuItem::with_id(app, id, text, true, None::<&str>);
-    let menu = Menu::with_items(
+fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
+    let item = |id: &str, key: &str| MenuItem::with_id(app, id, text(key), true, None::<&str>);
+    Menu::with_items(
         app,
         &[
-            &item("show", "Open TM Download Manager")?,
-            &item("add", "Add URL…")?,
+            &item("show", "shell.open")?,
+            &item("add", "shell.addUrl")?,
             &PredefinedMenuItem::separator(app)?,
-            &item("resume_all", "Resume all")?,
-            &item("pause_all", "Pause all")?,
+            &item("resume_all", "shell.resumeAll")?,
+            &item("pause_all", "shell.pauseAll")?,
             &PredefinedMenuItem::separator(app)?,
-            &item("quit", "Exit")?,
+            &item("mini", "shell.mini")?,
+            &item("drop", "shell.dropZone")?,
+            &item("lock", "shell.lock")?,
+            &PredefinedMenuItem::separator(app)?,
+            &item("quit", "shell.exit")?,
         ],
-    )?;
+    )
+}
+
+/// The menu again, in the language the interface has now.
+pub fn translate(app: &AppHandle) {
+    let Some(tray) = app.tray_by_id(TRAY_ID) else {
+        return;
+    };
+    if let Err(e) = menu(app).and_then(|m| tray.set_menu(Some(m))) {
+        tracing::warn!("tray menu: {e}");
+    }
+}
+
+pub fn create(app: &AppHandle) -> tauri::Result<()> {
     TrayIconBuilder::with_id(TRAY_ID)
         .icon(Image::from_bytes(IDLE)?)
         .tooltip("TM Download Manager")
-        .menu(&menu)
+        .menu(&menu(app)?)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
             "show" => crate::windows::show_main(app),
@@ -41,6 +61,9 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
             }
             "resume_all" => app.state::<Core>().resume_all(),
             "pause_all" => app.state::<Core>().pause_all(),
+            "mini" => crate::windows::toggle(app, View::Mini),
+            "drop" => crate::windows::toggle(app, View::Drop),
+            "lock" => crate::lock::lock(app),
             "quit" => crate::quit(app.clone()),
             _ => {}
         })
@@ -72,7 +95,7 @@ pub fn refresh(app: &AppHandle) {
         let _ = tray.set_icon(Some(icon));
     }
     let tip = if busy {
-        format!("TM Download Manager — downloading ({active})")
+        text("shell.downloading").replace("{count}", &active.to_string())
     } else {
         "TM Download Manager".to_string()
     };

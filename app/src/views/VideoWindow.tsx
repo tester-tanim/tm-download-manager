@@ -1,7 +1,7 @@
 // "Download video": quality, format and options for a video page or a playlist.
 
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
-import { t } from "../i18n/index.ts";
+import { given, locale, t } from "../i18n/index.ts";
 import { api, onCoreEvent, pickFolder } from "../lib/api.ts";
 import { formatBytes } from "../lib/format.ts";
 import { useStore } from "../lib/store.ts";
@@ -50,7 +50,7 @@ export function VideoWindow({ id }: { id: string }) {
   };
 
   useEffect(() => {
-    const listening = onCoreEvent((e) => e.type === "toolsProgress" && setTool(e.payload));
+    const listening = onCoreEvent((e) => e.type === "toolsProgress" && setTool(e.payload.done ? null : e.payload));
     const key = (e: KeyboardEvent) => e.key === "Escape" && cancel();
     window.addEventListener("keydown", key);
     void listening.then(load);
@@ -63,33 +63,48 @@ export function VideoWindow({ id }: { id: string }) {
   if (!request) return null;
   if (probe && settings) return <Chooser request={request} probe={probe} prefs={settings.video} cancel={cancel} />;
 
-  const percent = tool?.total ? Math.min(100, Math.round((tool.downloaded / tool.total) * 100)) : null;
+  const share = tool?.total ? Math.min(1, tool.downloaded / tool.total) : null;
   return (
-    <div className="window form">
-      <div className="note">{request.pageUrl}</div>
-      {error ? (
-        <span className="error" role="alert">
-          {error}
-        </span>
-      ) : (
-        <span role="status">
-          {tool
-            ? t("video.gettingTools", {
-                tool: TOOL_NAMES[tool.tool] ?? tool.tool,
-                progress: percent === null ? formatBytes(tool.downloaded) : `${percent}%`,
-              })
-            : t("video.reading")}
-        </span>
-      )}
-      <div className="actions">
-        <button type="button" className="button start" onClick={cancel}>
-          {t("common.cancel")}
-        </button>
-        {error && (
-          <button type="button" className="button primary" onClick={() => void load()}>
-            {t("video.tryAgain")}
-          </button>
+    <div className="window form waiting">
+      <div className="waiting-box">
+        {error ? (
+          <span className="error" role="alert">
+            {error}
+          </span>
+        ) : (
+          <>
+            <strong role="status">{tool ? t("video.toolsTitle") : t("video.reading")}</strong>
+            {tool && <span className="note">{t("video.toolsOnce")}</span>}
+            <div className={`bar${share ? "" : " busy"}`}>
+              <i style={{ width: share ? `${share * 100}%` : undefined }} />
+            </div>
+            {tool && (
+              <div className="waiting-facts note">
+                <span>{TOOL_NAMES[tool.tool] ?? tool.tool}</span>
+                {tool.downloaded > 0 && (
+                  <span>
+                    {tool.total
+                      ? t("update.progress", { done: formatBytes(tool.downloaded), total: formatBytes(tool.total) })
+                      : formatBytes(tool.downloaded)}
+                  </span>
+                )}
+              </div>
+            )}
+          </>
         )}
+        <div className="note waiting-url" dir="ltr" title={request.pageUrl}>
+          {request.pageUrl}
+        </div>
+        <div className="actions">
+          <button type="button" className="button" onClick={cancel}>
+            {t("common.cancel")}
+          </button>
+          {error && (
+            <button type="button" className="button primary" onClick={() => void load()}>
+              {t("video.tryAgain")}
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -478,7 +493,7 @@ function Chooser({
           <select value={queueId} style={{ width: "auto" }} aria-label={t("capture.queue")} onChange={(e) => setQueueId(e.target.value)}>
             {queues.map((q) => (
               <option key={q.id} value={q.id}>
-                {q.name}
+                {given(q.name)}
               </option>
             ))}
           </select>
@@ -516,7 +531,7 @@ function hostOf(url: string): string {
 
 function languageName(code: string): string {
   try {
-    return new Intl.DisplayNames(["en"], { type: "language" }).of(code) ?? code;
+    return new Intl.DisplayNames([locale()], { type: "language" }).of(code) ?? code;
   } catch {
     return code;
   }

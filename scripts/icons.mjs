@@ -52,9 +52,9 @@ try {
   const b = render(small, [20, 24, 32]);
   const c = render(large, [40, 48, 64, 128, 256]);
 
-  // The tray shows an amber dot while something is downloading.
+  // The tray shows a pink dot while something is downloading.
   const busySvg = join(work, "busy.svg");
-  const dot = '<circle cx="824" cy="832" r="168" fill="#fbbf24" stroke="#0b2127" stroke-width="56"/>';
+  const dot = '<circle cx="824" cy="832" r="168" fill="#ff2e7e" stroke="#ffffff" stroke-width="56"/>';
   writeFileSync(busySvg, readFileSync(small, "utf8").replace("</svg>", `${dot}</svg>`));
   const busy = render(busySvg, [32]);
 

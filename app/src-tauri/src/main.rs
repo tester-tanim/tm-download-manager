@@ -5,10 +5,14 @@
 
 mod commands;
 mod integration;
+mod lock;
+mod placement;
+mod texts;
 mod tray;
 mod update;
 mod windows;
 
+use std::collections::HashSet;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -39,6 +43,7 @@ pub fn begin_exit(app: &AppHandle) -> bool {
     if QUITTING.swap(true, Ordering::SeqCst) {
         return false;
     }
+    app.state::<placement::Places>().save();
     for window in app.webview_windows().values() {
         let _ = window.hide();
     }
@@ -60,14 +65,13 @@ pub fn quit(app: AppHandle) {
 /// the tray icon.
 pub fn apply_shell_settings(app: &AppHandle, settings: &Settings) {
     // The pages style themselves; this is for the title bars Windows draws around them.
-    app.set_theme(match settings.appearance.theme {
-        Theme::System => None,
-        Theme::Dark => Some(tauri::Theme::Dark),
-        Theme::Light => Some(tauri::Theme::Light),
-    });
+    apply_theme(app, settings);
+    for window in app.webview_windows().values() {
+        let _ = window.set_zoom(settings.appearance.ui_zoom());
+    }
     let autostart = app.autolaunch();
     let wanted = settings.general.launch_at_startup;
-    if autostart.is_enabled().is_ok_and(|on| on != wanted) {
+    if !separate_copy() && autostart.is_enabled().is_ok_and(|on| on != wanted) {
         let changed = if wanted {
             autostart.enable()
         } else {
@@ -82,6 +86,44 @@ pub fn apply_shell_settings(app: &AppHandle, settings: &Settings) {
     }
 }
 
+/// Whether this copy was started with a data folder of its own. It then leaves alone what
+/// Windows has only once per user: the browsers' link to the app, and the start with Windows.
+fn separate_copy() -> bool {
+    std::env::var_os(tm_core::paths::DATA_DIR_ENV).is_some_and(|dir| !dir.is_empty())
+}
+
+fn apply_theme(app: &AppHandle, settings: &Settings) {
+    use chrono::Timelike;
+    app.set_theme(match settings.appearance.theme {
+        Theme::System => None,
+        Theme::Dark => Some(tauri::Theme::Dark),
+        Theme::Light => Some(tauri::Theme::Light),
+        Theme::Scheduled => {
+            let now = chrono::Local::now();
+            Some(
+                if settings.appearance.dark_at(now.hour() * 60 + now.minute()) {
+                    tauri::Theme::Dark
+                } else {
+                    tauri::Theme::Light
+                },
+            )
+        }
+    });
+}
+
+/// Keeps the scheduled theme's title bars on time.
+fn follow_the_clock(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        loop {
+            tokio::time::sleep(Duration::from_secs(20)).await;
+            let settings = app.state::<Core>().settings();
+            if settings.appearance.theme == Theme::Scheduled {
+                apply_theme(&app, &settings);
+            }
+        }
+    });
+}
+
 fn notify(app: &AppHandle, title: &str, body: &str) {
     if let Err(e) = app.notification().builder().title(title).body(body).show() {
         tracing::warn!("notification: {e}");
@@ -91,6 +133,35 @@ fn notify(app: &AppHandle, title: &str, body: &str) {
 fn main_on_screen(app: &AppHandle) -> bool {
     app.get_webview_window("main")
         .is_some_and(|w| w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false))
+}
+
+/// Progress windows that may be open at once: a batch of a hundred files doesn't cover the screen.
+const PROGRESS_WINDOWS: usize = 5;
+
+/// Opens the progress window of a download that has just started. `active` holds the ones
+/// running already, so closing the window keeps it closed until the download starts anew.
+fn started(app: &AppHandle, core: &Core, item: &DownloadItem, active: &mut HashSet<String>) {
+    if !item.status.is_active() {
+        active.remove(&item.id);
+        return;
+    }
+    if !active.insert(item.id.clone()) {
+        return;
+    }
+    let general = core.settings().general;
+    if !general.show_progress_window
+        || lock::locked()
+        || (general.progress_window_in_background_only && main_on_screen(app))
+        || app
+            .get_webview_window(&windows::label(windows::View::Details, &item.id))
+            .is_some()
+        || windows::count(app, windows::View::Progress) >= PROGRESS_WINDOWS
+    {
+        return;
+    }
+    if let Err(e) = windows::open(app, windows::View::Progress, &item.id) {
+        tracing::warn!("progress window: {e}");
+    }
 }
 
 /// The completion window, or a notification when the settings ask for none.
@@ -105,12 +176,12 @@ fn finished(app: &AppHandle, core: &Core, item: &DownloadItem) {
             Err(e) => tracing::warn!("completion window: {e}"),
         }
     }
-    if general.notifications {
-        notify(app, "Download complete", &item.file_name);
+    if general.notifications && general.notify_completed {
+        notify(app, &texts::text("shell.complete"), &item.file_name);
     }
 }
 
-fn handle(app: &AppHandle, core: &Core, event: &CoreEvent) {
+fn handle(app: &AppHandle, core: &Core, event: &CoreEvent, active: &mut HashSet<String>) {
     match event {
         CoreEvent::CaptureRequested(capture) => {
             if let Err(e) = windows::open(app, windows::View::Capture, &capture.id) {
@@ -125,10 +196,26 @@ fn handle(app: &AppHandle, core: &Core, event: &CoreEvent) {
             let label = windows::label(windows::View::Capture, &capture.id);
             let _ = app.emit_to(label, "capture", capture);
         }
-        CoreEvent::Completed(item) => finished(app, core, item),
+        CoreEvent::ItemsAdded(items) => {
+            for item in items {
+                started(app, core, item, active);
+            }
+        }
+        CoreEvent::ItemUpdated(item) => started(app, core, item, active),
+        CoreEvent::ItemsRemoved(ids) => {
+            for id in ids {
+                active.remove(id);
+                windows::close(app, windows::View::Progress, id);
+            }
+        }
+        CoreEvent::Completed(item) => {
+            windows::close(app, windows::View::Progress, &item.id);
+            finished(app, core, item);
+        }
         CoreEvent::Failed(item) => {
-            if core.settings().general.notifications {
-                notify(app, "Download failed", &item.file_name);
+            let general = core.settings().general;
+            if general.notifications && general.notify_failed {
+                notify(app, &texts::text("shell.failed"), &item.file_name);
             }
         }
         CoreEvent::SettingsChanged(settings) => apply_shell_settings(app, settings),
@@ -178,19 +265,23 @@ fn handle(app: &AppHandle, core: &Core, event: &CoreEvent) {
                 let _ = window.destroy();
             }
         }
-        CoreEvent::PlaySound { kind } if kind == "queue" => {
-            let file = core.settings().sounds.custom_queue;
-            let file = Some(Path::new(&file)).filter(|f| f.is_file());
-            tm_core::platform::play_sound(file);
-        }
+        CoreEvent::PlaySound { kind } => play(&core.settings(), kind),
         _ => {}
     }
+}
+
+/// The user's own sound for `kind` ("complete", "failed", "queue", "added"), else Windows' own.
+pub fn play(settings: &Settings, kind: &str) {
+    let file = settings.sounds.custom_file(kind, "custom");
+    let file = file.map(Path::new).filter(|f| f.is_file());
+    tm_core::platform::play_sound(file);
 }
 
 /// Passes the core's events on to the windows and reacts to the ones meant for the shell.
 fn follow(app: AppHandle, core: Core) {
     use tokio::sync::broadcast::error::RecvError;
     let mut events = core.subscribe();
+    let mut active: HashSet<String> = HashSet::new();
     tauri::async_runtime::spawn(async move {
         loop {
             let event = match events.recv().await {
@@ -203,7 +294,7 @@ fn follow(app: AppHandle, core: Core) {
                 Err(RecvError::Closed) => break,
             };
             let _ = app.emit("core", &event);
-            handle(&app, &core, &event);
+            handle(&app, &core, &event, &mut active);
             tray::refresh(&app);
         }
     });
@@ -236,6 +327,21 @@ fn start_log() {
         .try_init();
 }
 
+/// Refuses what a locked window may not do before the command runs.
+fn guarded(
+    handler: impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static,
+) -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
+    move |invoke| {
+        let message = &invoke.message;
+        if lock::allows(message.webview_ref().label(), message.command()) {
+            handler(invoke)
+        } else {
+            invoke.resolver.reject("TM Download Manager is locked");
+            true
+        }
+    }
+}
+
 fn main() {
     start_log();
     let app = tauri::Builder::default()
@@ -253,7 +359,7 @@ fn main() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler(guarded(tauri::generate_handler![
             commands::bootstrap,
             commands::open_video_url,
             commands::get_video,
@@ -333,39 +439,60 @@ fn main() {
             commands::close_window,
             commands::integration_status,
             commands::repair_integration,
+            commands::open_extension_folder,
             commands::update_status,
             commands::check_for_updates,
             commands::download_update,
             commands::install_update,
             commands::open_releases,
-        ])
+            commands::set_shell_texts,
+            commands::toggle_panel,
+            commands::show_main,
+            commands::try_sound,
+            lock::lock_state,
+            lock::lock_now,
+            lock::unlock,
+            lock::set_password,
+        ]))
         .setup(|app| {
             let core = tauri::async_runtime::block_on(Core::start(CoreOptions::default()))?;
             app.manage(core.clone());
             app.manage(update::Updates::default());
+            app.manage(placement::Places::load());
+            lock::lock(app.handle());
+            if let Some(main) = app.get_webview_window("main") {
+                app.state::<placement::Places>().restore(&main);
+            }
             tray::create(app.handle())?;
             let settings = core.settings();
             apply_shell_settings(app.handle(), &settings);
             follow(app.handle().clone(), core);
             // Off the main thread: it reads and writes the registry.
-            tauri::async_runtime::spawn_blocking(|| {
-                if let Err(e) = integration::register() {
-                    tracing::warn!("browser registration: {e}");
-                }
-            });
+            if !separate_copy() {
+                tauri::async_runtime::spawn_blocking(|| {
+                    if let Err(e) = integration::register() {
+                        tracing::warn!("browser registration: {e}");
+                    }
+                });
+            }
             let background = std::env::args().any(|a| a == BACKGROUND);
             if settings.general.starts_with_main_window(background) {
                 windows::show_main(app.handle());
             }
             update::report_after_restart(app.handle());
             update::watch(app.handle().clone());
+            follow_the_clock(app.handle().clone());
             Ok(())
         })
         .on_window_event(|window, event| {
+            if matches!(event, WindowEvent::Moved(_) | WindowEvent::Resized(_)) {
+                placement::note(window);
+            }
             let WindowEvent::CloseRequested { api, .. } = event else {
                 return;
             };
             let app = window.app_handle();
+            app.state::<placement::Places>().save();
             if window.label() == "main" {
                 api.prevent_close();
                 if app.state::<Core>().settings().general.close_to_tray {
@@ -394,6 +521,9 @@ fn main() {
         } => api.prevent_exit(),
         // Ending without "Exit" (Windows shutting down or signing out): save what's running.
         RunEvent::Exit if !QUITTING.load(Ordering::SeqCst) => {
+            if let Some(places) = app.try_state::<placement::Places>() {
+                places.save();
+            }
             if let Some(core) = app.try_state::<Core>() {
                 let core = core.inner().clone();
                 tauri::async_runtime::block_on(async move {

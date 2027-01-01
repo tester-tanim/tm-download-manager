@@ -26,7 +26,7 @@ pub struct Integration {
 /// The host is installed next to the app.
 fn host_path() -> PathBuf {
     let exe = std::env::current_exe().unwrap_or_default();
-    exe.with_file_name("tmdm-native-host.exe")
+    exe.with_file_name(tm_native_host::HOST_BINARY_NAME)
 }
 
 /// The folder to pick with the browser's "Load unpacked": shipped with the app, or the build
@@ -34,7 +34,7 @@ fn host_path() -> PathBuf {
 fn extension_folder(app: &AppHandle) -> Option<PathBuf> {
     let shipped = app.path().resource_dir().ok()?.join("extension");
     if shipped.is_dir() {
-        return Some(shipped);
+        return Some(plain(shipped));
     }
     if !cfg!(debug_assertions) {
         return None;
@@ -45,6 +45,23 @@ fn extension_folder(app: &AppHandle) -> Option<PathBuf> {
         .join("extension")
         .join("build");
     built.is_dir().then_some(built)
+}
+
+/// `\\?\C:\…`, as Windows gives the app's own folder, written the way people and browsers do.
+fn plain(path: PathBuf) -> PathBuf {
+    match path.to_str().and_then(|p| p.strip_prefix(r"\\?\")) {
+        Some(short) if !short.starts_with("UNC") => PathBuf::from(short),
+        _ => path,
+    }
+}
+
+/// Shows that folder, so that it can be picked in, or dragged to, the browser.
+pub fn open_extension_folder(app: &AppHandle) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    let folder = extension_folder(app).ok_or("The browser extension is missing")?;
+    app.opener()
+        .open_path(folder.to_string_lossy(), None::<&str>)
+        .map_err(|e| e.to_string())
 }
 
 fn browsers() -> Vec<BrowserStatus> {
@@ -96,4 +113,21 @@ pub fn register() -> Result<(), String> {
     registration::register(&options)
         .map(|_| ())
         .map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_extension_folder_is_written_plainly() {
+        let plain = |p: &str| plain(PathBuf::from(p));
+        assert_eq!(
+            plain(r"\\?\C:\app\extension"),
+            PathBuf::from(r"C:\app\extension")
+        );
+        assert_eq!(plain(r"C:\app"), PathBuf::from(r"C:\app"));
+        assert_eq!(plain(r"\\?\UNC\pc\app"), PathBuf::from(r"\\?\UNC\pc\app"));
+        assert_eq!(plain("/usr/lib/app"), PathBuf::from("/usr/lib/app"));
+    }
 }

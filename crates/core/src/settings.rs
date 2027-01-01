@@ -113,6 +113,9 @@ pub struct General {
     /// Not for downloads that belong to a queue (#479): those finish with a notification.
     pub no_completion_window_for_queues: bool,
     pub notifications: bool,
+    /// With notifications on: one for a finished download, and one for a failed one.
+    pub notify_completed: bool,
+    pub notify_failed: bool,
     pub confirm_delete: bool,
     /// Move deleted items to Trash (restorable) instead of forgetting them.
     pub use_trash: bool,
@@ -187,12 +190,14 @@ impl Default for General {
             hide_tray_icon: false,
             show_capture_dialog: true,
             skip_dialog_for_categorized: false,
-            show_progress_window: false,
+            show_progress_window: true,
             progress_window_in_background_only: false,
             show_completion_dialog: true,
             completion_window_in_background_only: false,
             no_completion_window_for_queues: false,
             notifications: true,
+            notify_completed: true,
+            notify_failed: true,
             confirm_delete: true,
             use_trash: true,
             check_updates: true,
@@ -223,6 +228,8 @@ pub enum Theme {
     System,
     Dark,
     Light,
+    /// Light from [`Appearance::light_from`], dark from [`Appearance::dark_from`].
+    Scheduled,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
@@ -264,7 +271,13 @@ pub struct Appearance {
     /// Lightweight mode (#396), for older graphics cards and slow PCs: no glass, window material,
     /// shadows or animations, whatever the settings above say. Off by default.
     pub lightweight: bool,
+    /// The list's columns after the name, in their order.
     pub visible_columns: Vec<String>,
+    /// Columns the user made wider or narrower, in pixels.
+    pub column_widths: BTreeMap<String, u32>,
+    /// When the scheduled theme turns light and dark ("07:00").
+    pub light_from: String,
+    pub dark_from: String,
     /// Just the download list: no sidebar, details pane or tips (like a classic download manager).
     pub compact_view: bool,
     /// The sidebar's Categories section (#146). Hidden, downloads still get a category; with
@@ -290,6 +303,22 @@ impl Appearance {
         f64::from(self.ui_scale.clamp(80, 200)) / 100.0
     }
 
+    /// Whether the scheduled theme is dark at `minute` (minutes since midnight).
+    pub fn dark_at(&self, minute: u32) -> bool {
+        let parse = |s: &str| {
+            let (h, m) = s.split_once(':')?;
+            let (h, m): (u32, u32) = (h.parse().ok()?, m.parse().ok()?);
+            (h < 24 && m < 60).then_some(h * 60 + m)
+        };
+        let light = parse(&self.light_from).unwrap_or(7 * 60);
+        let dark = parse(&self.dark_from).unwrap_or(19 * 60);
+        if light <= dark {
+            minute < light || minute >= dark
+        } else {
+            (dark..light).contains(&minute)
+        }
+    }
+
     /// Whether the OS material (Mica / vibrancy) goes behind the window: lightweight mode (#396)
     /// turns it off.
     pub fn material(&self) -> bool {
@@ -310,12 +339,13 @@ impl Default for Appearance {
             window_material: true,
             system_title_bar: false,
             lightweight: false,
-            visible_columns: [
-                "name", "size", "status", "progress", "speed", "eta", "added",
-            ]
-            .into_iter()
-            .map(String::from)
-            .collect(),
+            visible_columns: ["size", "status", "speed", "eta", "addedAt"]
+                .into_iter()
+                .map(String::from)
+                .collect(),
+            column_widths: BTreeMap::new(),
+            light_from: "07:00".into(),
+            dark_from: "19:00".into(),
             compact_view: false,
             show_categories: true,
             start_view: "all".into(),
@@ -985,6 +1015,19 @@ fn merge_json(target: &mut serde_json::Value, patch: &serde_json::Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_scheduled_theme_follows_the_clock() {
+        let mut a = Appearance::default();
+        let at = |a: &Appearance, h: u32| a.dark_at(h * 60);
+        assert!(!at(&a, 7) && !at(&a, 18) && at(&a, 19) && at(&a, 6));
+        // Light in the evening, dark by day.
+        (a.light_from, a.dark_from) = ("20:00".into(), "08:00".into());
+        assert!(at(&a, 8) && at(&a, 19) && !at(&a, 20) && !at(&a, 3));
+        // Not a time: the usual hours.
+        (a.light_from, a.dark_from) = ("99:00".into(), String::new());
+        assert!(!at(&a, 12) && at(&a, 22));
+    }
 
     #[test]
     fn partial_documents_fill_defaults() {

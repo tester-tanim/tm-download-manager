@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { t, type Key } from "../i18n/index.ts";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { locale, t, type Key } from "../i18n/index.ts";
 import { api, onCoreEvent, pickFolder, pickProgram, pickJsonToOpen, pickJsonToSave, pickListToOpen, pickListToSave } from "../lib/api.ts";
 import { formatBytes, formatDate } from "../lib/format.ts";
 import { run, useStore } from "../lib/store.ts";
@@ -10,15 +10,31 @@ import type {
   ProxyMode,
   Settings,
   SiteFolder,
-  Theme,
   ToolProgress,
   ToolStatus,
   VideoSettings,
 } from "../lib/types.ts";
+import { Appearance, Keyboard, Sounds } from "./Appearance.tsx";
 import { Check, Dialog, Field } from "./common.tsx";
 import { UpdatePanel } from "./Update.tsx";
 
-type Page = "general" | "downloads" | "after" | "network" | "browsers" | "video" | "data";
+const PAGES = [
+  ["general", General],
+  ["appearance", Appearance],
+  ["downloads", Downloads],
+  ["after", After],
+  ["sounds", Sounds],
+  ["network", Network],
+  ["browsers", Browsers],
+  ["video", Video],
+  ["keyboard", Keyboard],
+  ["data", Data],
+] as const satisfies readonly (readonly [string, (props: { s: Settings }) => ReactNode])[];
+
+type Page = (typeof PAGES)[number][0];
+
+/** Kept while a new language draws the window again. */
+export const redraws: { settings: Page | null } = { settings: null };
 
 /** Text and number boxes save when they lose focus, so half-typed values are never applied. */
 function Text({
@@ -68,25 +84,29 @@ function General({ s }: { s: Settings }) {
   );
   return (
     <>
-      <Field label={t("settings.theme")}>
-        <select value={s.appearance.theme} onChange={(e) => save("appearance", { theme: e.target.value as Theme })}>
-          <option value="system">{t("settings.themeSystem")}</option>
-          <option value="light">{t("settings.themeLight")}</option>
-          <option value="dark">{t("settings.themeDark")}</option>
-        </select>
-      </Field>
       {check(t("settings.startup"), "launchAtStartup")}
       {check(t("settings.startMinimized"), "startMinimized")}
       {check(t("settings.closeToTray"), "closeToTray")}
+      {check(t("settings.hideTray"), "hideTrayIcon")}
       {check(t("settings.captureDialog"), "showCaptureDialog")}
-      {check(t("settings.completionDialog"), "showCompletionDialog")}
-      {check(t("settings.notifications"), "notifications")}
+      {g.showCaptureDialog && check(t("settings.skipDialog"), "skipDialogForCategorized")}
+      {check(t("settings.progressWindow"), "showProgressWindow")}
+      {g.showProgressWindow && <div className="sub">{check(t("settings.backgroundOnly"), "progressWindowInBackgroundOnly")}</div>}
       {check(t("settings.confirmDelete"), "confirmDelete")}
       {check(t("settings.useTrash"), "useTrash")}
       <Check label={t("settings.clipboard")} checked={s.clipboard.monitor} onChange={(v) => save("clipboard", { monitor: v })} />
       {s.clipboard.monitor && (
         <Check label={t("settings.clipboardAsk")} checked={s.clipboard.ask} onChange={(v) => save("clipboard", { ask: v })} />
       )}
+      <div className="form-group">
+        <strong>{t("settings.cleaning")}</strong>
+        {check(t("settings.removeDeleted"), "removeDeletedFiles")}
+        {check(t("settings.removeAtOnce"), "removeFinishedAtOnce")}
+        {!g.removeFinishedAtOnce && (
+          <Text label={t("settings.removeDays")} type="number" min={0} value={g.removeFinishedAfterDays}
+            onSave={(v) => save("general", { removeFinishedAfterDays: num(v) })} />
+        )}
+      </div>
       <div className="form-group">
         {check(t("settings.checkUpdates"), "checkUpdates")}
         <span className="note">{t("update.version", { version })}</span>
@@ -129,6 +149,9 @@ function Downloads({ s }: { s: Settings }) {
       <Check label={t("settings.limitOn")} checked={d.speedLimiterEnabled} onChange={(v) => save("downloads", { speedLimiterEnabled: v })} />
       <Text label={t("settings.limit")} type="number" min={1} value={Math.round(d.speedLimit / 1024)}
         onSave={(v) => save("downloads", { speedLimit: num(v, 1) * 1024 })} />
+      <Text label={t("settings.presets")} value={d.speedPresets.map((v) => Math.round(v / 1024)).join(" ")}
+        onSave={(v) => save("downloads", { speedPresets: words(v).map((x) => num(x) * 1024).filter((x) => x > 0) })} />
+      <Check label={t("settings.limiterOff")} checked={d.limiterOffOnStart} onChange={(v) => save("downloads", { limiterOffOnStart: v })} />
       <Check label={t("settings.continueOnStart")} checked={d.continueOnStart} onChange={(v) => save("downloads", { continueOnStart: v })} />
       <Check label={t("settings.serverTime")} checked={d.useServerTimestamp} onChange={(v) => save("downloads", { useServerTimestamp: v })} />
       <Check label={t("settings.motw")} checked={d.markOfTheWeb} onChange={(v) => save("downloads", { markOfTheWeb: v })} />
@@ -368,13 +391,18 @@ function Browsers({ s }: { s: Settings }) {
             </button>
             {checkedAt && (
               <span className="note" role="status">
-                {t("browsers.checked", { time: new Date(checkedAt).toLocaleTimeString() })}
+                {t("browsers.checked", { time: new Date(checkedAt).toLocaleTimeString(locale()) })}
               </span>
             )}
           </div>
           {state.extensionFolder && (
             <Field label={t("browsers.folder")}>
-              <input readOnly value={state.extensionFolder} onFocus={(e) => e.target.select()} />
+              <div className="inline">
+                <input readOnly dir="ltr" value={state.extensionFolder} onFocus={(e) => e.target.select()} />
+                <button type="button" className="button" onClick={() => void run(api.openExtensionFolder())}>
+                  {t("browsers.openFolder")}
+                </button>
+              </div>
             </Field>
           )}
           <span className="note">{t("browsers.install")}</span>
@@ -544,7 +572,7 @@ function Video({ s }: { s: Settings }) {
           {working && progress
             ? t("video.gettingTools", {
                 tool: progress.tool,
-                progress: percent === null ? formatBytes(progress.downloaded) : `${percent}%`,
+                progress: percent === null ? formatBytes(progress.downloaded) : t("percent", { n: percent }),
               })
             : working
               ? t("video.working")
@@ -624,32 +652,79 @@ function Video({ s }: { s: Settings }) {
   );
 }
 
+/** One page. While searching, only the settings whose text has every word stay visible. */
+function PageBox({ page, words, children }: { page: Page; words: string[]; children: ReactNode }) {
+  const box = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const element = box.current;
+    if (!element) return;
+    const sift = () => {
+      let found = false;
+      for (const child of element.querySelectorAll<HTMLElement>(":scope > :not(h2)")) {
+        const options = [...child.querySelectorAll<HTMLElement>("[aria-label], [placeholder]")];
+        const text = [child.textContent, ...options.map((o) => `${o.ariaLabel ?? ""} ${o.getAttribute("placeholder") ?? ""}`)]
+          .join(" ")
+          .toLowerCase();
+        const fits = words.every((w) => text.includes(w));
+        child.toggleAttribute("data-sifted", !fits);
+        found ||= fits;
+      }
+      element.toggleAttribute("data-sifted", words.length > 0 && !found);
+    };
+    sift();
+    // Parts of a page arrive later (tools, backups, browsers).
+    const watch = new MutationObserver(sift);
+    watch.observe(element, { childList: true, subtree: true, characterData: true });
+    return () => watch.disconnect();
+  }, [words.join(" ")]);
+  return (
+    <section ref={box} className="form page" role="tabpanel" aria-label={t(`settings.${page}` as const)}>
+      {words.length > 0 && <h2>{t(`settings.${page}` as const)}</h2>}
+      {children}
+    </section>
+  );
+}
+
 export function SettingsDialog({ onClose }: { onClose: () => void }) {
   const settings = useStore((s) => s.settings);
-  const [page, setPage] = useState<Page>("general");
+  const [page, setPage] = useState<Page>(redraws.settings ?? "general");
+  const [search, setSearch] = useState("");
+  const words = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  redraws.settings = page;
+  const close = () => {
+    redraws.settings = null;
+    onClose();
+  };
   if (!settings) return null;
+  const shown = words.length ? PAGES : PAGES.filter(([id]) => id === page);
   return (
-    <Dialog onClose={onClose} wide label={t("settings.title")}>
+    <Dialog onClose={close} wide label={t("settings.title")}>
       <div className="form">
-        <h1>{t("settings.title")}</h1>
-        <div className="tabs" role="tablist">
-          {(["general", "downloads", "after", "network", "browsers", "video", "data"] as const).map((p) => (
-            <button key={p} role="tab" aria-selected={page === p} onClick={() => setPage(p)}>
-              {t(`settings.${p}` as const)}
-            </button>
-          ))}
+        <div className="inline">
+          <h1 className="grow">{t("settings.title")}</h1>
+          <input type="search" style={{ width: 240 }} data-autofocus placeholder={t("settings.search")} aria-label={t("settings.search")}
+            value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
-        <div className="form" style={{ padding: 0, maxHeight: "55vh", overflow: "auto" }}>
-          {page === "general" && <General s={settings} />}
-          {page === "downloads" && <Downloads s={settings} />}
-          {page === "after" && <After s={settings} />}
-          {page === "network" && <Network s={settings} />}
-          {page === "browsers" && <Browsers s={settings} />}
-          {page === "video" && <Video s={settings} />}
-          {page === "data" && <Data s={settings} />}
+        <div className="settings">
+          <div className="settings-pages" role="tablist" aria-orientation="vertical">
+            {PAGES.map(([id]) => (
+              <button key={id} role="tab" className="side-item" aria-selected={!words.length && page === id}
+                onClick={() => (setSearch(""), setPage(id))}>
+                {t(`settings.${id}` as const)}
+              </button>
+            ))}
+          </div>
+          <div className="settings-body" tabIndex={-1}>
+            {shown.map(([id, Content]) => (
+              <PageBox key={id} page={id} words={words}>
+                <Content s={settings} />
+              </PageBox>
+            ))}
+            <p className="note nothing">{t("settings.nothing")}</p>
+          </div>
         </div>
         <div className="actions">
-          <button type="button" className="button primary" onClick={onClose}>
+          <button type="button" className="button primary" onClick={close}>
             {t("common.close")}
           </button>
         </div>

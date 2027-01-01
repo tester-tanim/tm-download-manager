@@ -1,7 +1,12 @@
-//! Secrets at rest are encrypted with Windows DPAPI: only the same Windows user on the same
-//! computer can read them back.
+//! Secrets at rest are encrypted. Windows: DPAPI, so only the same Windows user on the same
+//! computer can read them back. Elsewhere: AES-256-GCM with a random key in a file of the data
+//! folder that only the user's own account can read. That keeps passwords out of copies of the
+//! database (exports, backups); it can't hide them from other programs of the same user.
 
+#[cfg(windows)]
 const PREFIX: &str = "dpapi1:";
+#[cfg(not(windows))]
+const PREFIX: &str = "key1:";
 
 /// `plain` sealed for storage. Empty stays empty, and already sealed text is left alone.
 pub fn seal(plain: &str) -> String {
@@ -12,7 +17,7 @@ pub fn seal(plain: &str) -> String {
         Some(blob) => format!("{PREFIX}{}", hex::encode(blob)),
         // Never written in the clear: a secret that can't be sealed is not kept.
         None => {
-            tracing::error!("DPAPI could not seal a secret; it is not stored");
+            tracing::error!("a secret could not be sealed; it is not stored");
             String::new()
         }
     }
@@ -33,14 +38,89 @@ pub fn open(stored: &str) -> String {
         })
 }
 
+#[cfg(not(windows))]
+use keyfile::{protect, unprotect};
+
+#[cfg(not(windows))]
+mod keyfile {
+    use std::io::Write;
+    use std::path::Path;
+    use std::sync::OnceLock;
+
+    use aws_lc_rs::aead::{AES_256_GCM, Aad, NONCE_LEN, Nonce, RandomizedNonceKey};
+
+    const KEY_LEN: usize = 32;
+
+    pub fn protect(data: &[u8]) -> Option<Vec<u8>> {
+        let mut sealed = data.to_vec();
+        let nonce = key()?
+            .seal_in_place_append_tag(Aad::empty(), &mut sealed)
+            .ok()?;
+        let mut out = nonce.as_ref().to_vec();
+        out.append(&mut sealed);
+        Some(out)
+    }
+
+    pub fn unprotect(data: &[u8]) -> Option<Vec<u8>> {
+        let (nonce, sealed) = data.split_at_checked(NONCE_LEN)?;
+        let nonce = Nonce::try_assume_unique_for_key(nonce).ok()?;
+        let mut sealed = sealed.to_vec();
+        let plain = key()?
+            .open_in_place(nonce, Aad::empty(), &mut sealed)
+            .ok()?;
+        Some(plain.to_vec())
+    }
+
+    fn key() -> Option<&'static RandomizedNonceKey> {
+        static KEY: OnceLock<Option<RandomizedNonceKey>> = OnceLock::new();
+        KEY.get_or_init(|| {
+            let bytes = load(&crate::paths::data_dir().join("secret.key"))
+                .map_err(|e| tracing::error!("the key for stored passwords: {e}"))
+                .ok()?;
+            RandomizedNonceKey::new(&AES_256_GCM, &bytes).ok()
+        })
+        .as_ref()
+    }
+
+    /// The key, made on first use. It is written under another name and linked into place, so a
+    /// second process never reads half a key or replaces the first one's.
+    pub(super) fn load(path: &Path) -> std::io::Result<[u8; KEY_LEN]> {
+        let read = || -> std::io::Result<[u8; KEY_LEN]> {
+            std::fs::read(path)?
+                .try_into()
+                .map_err(|_| std::io::Error::other("the key file is damaged"))
+        };
+        match read() {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            other => return other,
+        }
+        let dir = path.parent().unwrap_or(Path::new("."));
+        std::fs::create_dir_all(dir)?;
+        let mut key = [0u8; KEY_LEN];
+        getrandom::fill(&mut key).map_err(|e| std::io::Error::other(e.to_string()))?;
+        // tempfile makes files that only their owner can read.
+        let mut file = tempfile::NamedTempFile::new_in(dir)?;
+        file.write_all(&key)?;
+        file.as_file().sync_all()?;
+        match file.persist_noclobber(path) {
+            Ok(_) => Ok(key),
+            Err(e) if e.error.kind() == std::io::ErrorKind::AlreadyExists => read(),
+            Err(e) => Err(e.error),
+        }
+    }
+}
+
+#[cfg(windows)]
 fn protect(data: &[u8]) -> Option<Vec<u8>> {
     dpapi(data, true)
 }
 
+#[cfg(windows)]
 fn unprotect(data: &[u8]) -> Option<Vec<u8>> {
     dpapi(data, false)
 }
 
+#[cfg(windows)]
 fn dpapi(data: &[u8], protect: bool) -> Option<Vec<u8>> {
     use windows_sys::Win32::Foundation::LocalFree;
     use windows_sys::Win32::Security::Cryptography::{
@@ -101,6 +181,25 @@ mod tests {
         assert_eq!(seal(&sealed), sealed);
         assert_eq!(seal(""), "");
         assert_eq!(open("plain"), "plain");
-        assert_eq!(open("dpapi1:00ff"), "");
+        assert_eq!(open(&format!("{PREFIX}00ff")), "");
+        // The same text never looks the same twice.
+        assert_ne!(seal("same"), seal("same"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_key_file_is_private_and_kept() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("data").join("secret.key");
+        let key = super::keyfile::load(&path).unwrap();
+        assert_eq!(super::keyfile::load(&path).unwrap(), key);
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+        assert_eq!(mode & 0o077, 0, "{mode:o}");
+        std::fs::write(&path, b"short").unwrap();
+        assert!(
+            super::keyfile::load(&path).is_err(),
+            "a damaged key isn't replaced"
+        );
     }
 }

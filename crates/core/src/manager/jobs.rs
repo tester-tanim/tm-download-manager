@@ -1595,6 +1595,7 @@ fn tool_progress(p: crate::video::ToolProgress) -> CoreEvent {
         tool: format!("{:?}", p.tool).to_lowercase(),
         downloaded: p.downloaded,
         total: p.total,
+        done: p.phase == crate::video::ToolPhase::Installed,
     }
 }
 

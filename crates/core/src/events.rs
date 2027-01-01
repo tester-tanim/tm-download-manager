@@ -181,6 +181,8 @@ pub enum CoreEvent {
         tool: String,
         downloaded: u64,
         total: Option<u64>,
+        /// The tool is installed.
+        done: bool,
     },
     /// A Tools job (convert, make smaller, ZIP) was added or changed.
     MediaJob(crate::media::MediaJob),

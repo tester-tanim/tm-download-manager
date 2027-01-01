@@ -1,6 +1,6 @@
 import { Play, Settings2, Square } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
-import { t, type Key } from "../i18n/index.ts";
+import { given, t, type Key } from "../i18n/index.ts";
 import { api } from "../lib/api.ts";
 import { dayKey } from "../lib/stats.ts";
 import { run, useStore } from "../lib/store.ts";
@@ -47,7 +47,7 @@ export function QueueBar({ queue, onSettings }: { queue: Queue; onSettings: () =
   const next = useNextRuns().get(queue.id);
   return (
     <div className="toolbar queue-bar">
-      <strong>{queue.name}</strong>
+      <strong>{given(queue.name)}</strong>
       {queue.running ? (
         <button type="button" className="button" onClick={() => void run(api.stopQueue(queue.id))}>
           <Square size={14} /> {t("queue.stop")}
