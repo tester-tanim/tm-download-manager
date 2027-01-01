@@ -148,6 +148,7 @@ export const texts: Texts = {
   "browsers.checked": "確認時刻: {time}",
   "browsers.folder": "拡張機能のフォルダー",
   "browsers.openFolder": "拡張機能のフォルダーを開く",
+  "extension.title": "ブラウザー拡張機能を追加",
   "browsers.install": "拡張機能の入れ方: ブラウザーの拡張機能ページを開き、Developer mode をオンにして Load unpacked を選び、chromium フォルダーを指定します。Firefox では about:debugging を開き、firefox フォルダーの manifest を読み込みます。",
   "browsers.excluded": "次のサイトのダウンロードは引き受けない",
   "browsers.types": "引き受けるファイルの種類",

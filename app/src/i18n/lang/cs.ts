@@ -148,6 +148,7 @@ export const texts: Texts = {
   "browsers.checked": "Zkontrolováno v {time}",
   "browsers.folder": "Složka rozšíření",
   "browsers.openFolder": "Otevřít složku rozšíření",
+  "extension.title": "Přidat rozšíření prohlížeče",
   "browsers.install": "Instalace rozšíření: otevřete stránku rozšíření prohlížeče, zapněte Developer mode, zvolte Load unpacked a vyberte složku chromium. Ve Firefoxu otevřete about:debugging a načtěte manifest ze složky firefox.",
   "browsers.excluded": "Nikdy nepřebírat stahování z těchto webů",
   "browsers.types": "Přebírané typy souborů",

@@ -148,6 +148,7 @@ export const texts: Texts = {
   "browsers.checked": "تم التحقق في {time}",
   "browsers.folder": "مجلد الإضافة",
   "browsers.openFolder": "فتح مجلد الإضافة",
+  "extension.title": "تثبيت إضافة المتصفح",
   "browsers.install": "لتثبيت الإضافة: افتح صفحة الإضافات في المتصفح، وفعّل Developer mode، ثم اختر Load unpacked وحدد مجلد chromium. في Firefox افتح about:debugging وحمّل ملف manifest من مجلد firefox.",
   "browsers.excluded": "عدم تولّي التنزيلات من هذه المواقع",
   "browsers.types": "أنواع الملفات التي يتم تولّيها",

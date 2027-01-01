@@ -148,6 +148,7 @@ export const texts: Texts = {
   "browsers.checked": "{time}-এ দেখা হয়েছে",
   "browsers.folder": "এক্সটেনশনের ফোল্ডার",
   "browsers.openFolder": "এক্সটেনশনের ফোল্ডার খুলুন",
+  "extension.title": "ব্রাউজার এক্সটেনশন যোগ করুন",
   "browsers.install": "এক্সটেনশন ইনস্টল করতে: ব্রাউজারের এক্সটেনশন পৃষ্ঠা খুলুন, Developer mode চালু করুন, Load unpacked চেপে chromium ফোল্ডারটি বাছুন। Firefox-এ about:debugging খুলে firefox ফোল্ডারের manifest লোড করুন।",
   "browsers.excluded": "এই সাইটগুলো থেকে কখনো ডাউনলোড নেবে না",
   "browsers.types": "যে ধরনের ফাইল নেবে",

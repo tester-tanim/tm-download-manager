@@ -148,6 +148,7 @@ export const texts: Texts = {
   "browsers.checked": "بررسی‌شده در {time}",
   "browsers.folder": "پوشهٔ افزونه",
   "browsers.openFolder": "باز کردن پوشهٔ افزونه",
+  "extension.title": "افزودن افزونهٔ مرورگر",
   "browsers.install": "برای نصب افزونه: صفحهٔ افزونه‌های مرورگر را باز کنید، Developer mode را روشن کنید، Load unpacked را بزنید و پوشهٔ chromium را انتخاب کنید. در Firefox نشانی about:debugging را باز کنید و manifest را از پوشهٔ firefox بارگذاری کنید.",
   "browsers.excluded": "هرگز از این سایت‌ها دانلودی گرفته نشود",
   "browsers.types": "نوع فایل‌هایی که گرفته می‌شود",

@@ -148,6 +148,7 @@ export const texts: Texts = {
   "browsers.checked": "Sprawdzono o {time}",
   "browsers.folder": "Folder rozszerzenia",
   "browsers.openFolder": "Otwórz folder rozszerzenia",
+  "extension.title": "Dodaj rozszerzenie przeglądarki",
   "browsers.install": "Aby zainstalować rozszerzenie: otwórz stronę rozszerzeń przeglądarki, włącz Developer mode, wybierz Load unpacked i wskaż folder chromium. W Firefoksie otwórz about:debugging i wczytaj manifest z folderu firefox.",
   "browsers.excluded": "Nigdy nie przejmuj pobierań z tych stron",
   "browsers.types": "Przejmowane typy plików",

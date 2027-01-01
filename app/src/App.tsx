@@ -21,6 +21,7 @@ import { ArchiveDialog } from "./views/Archive.tsx";
 import { MediaDialog } from "./views/Media.tsx";
 import { BatchDialog, LinkCheckDialog } from "./views/Tools.tsx";
 import { UpdateDialog } from "./views/Update.tsx";
+import { AddExtension, useExtensionOffer } from "./views/AddExtension.tsx";
 import { Welcome } from "./views/Welcome.tsx";
 
 type Open =
@@ -114,6 +115,8 @@ export function App() {
     setDialog((open) => open ?? { kind: "help", tab: "new" });
     void run(api.updateSettings({ lastSeenVersion: version }));
   }, [introduced, seen, version]);
+
+  const [offer, offered] = useExtensionOffer(introduced, dialog === null);
 
   const actions: Record<Action, () => void> = {
     addUrl: () => setDialog({ kind: "add", url: "" }),
@@ -406,6 +409,7 @@ export function App() {
       {dialog?.kind === "help" && <HelpDialog initial={dialog.tab} onClose={() => setDialog(null)} />}
       {dialog?.kind === "qr" && <QrDialog url={dialog.url} onClose={() => setDialog(null)} />}
       {settings && !settings.onboardingDone && <Welcome settings={settings} />}
+      {offer && <AddExtension onClose={offered} />}
       {dialog?.kind === "update" && <UpdateDialog onClose={() => setDialog(null)} />}
       {dialog?.kind === "queue" && <QueueDialog queue={dialog.queue} onClose={() => setDialog(null)} />}
       {dialog?.kind === "batch" && <BatchDialog onClose={() => setDialog(null)} />}

@@ -148,6 +148,7 @@ export const texts: Texts = {
   "browsers.checked": "Έλεγχος στις {time}",
   "browsers.folder": "Φάκελος επέκτασης",
   "browsers.openFolder": "Άνοιγμα φακέλου επέκτασης",
+  "extension.title": "Προσθήκη της επέκτασης προγράμματος περιήγησης",
   "browsers.install": "Για εγκατάσταση της επέκτασης: ανοίξτε τη σελίδα επεκτάσεων, ενεργοποιήστε το Developer mode, πατήστε Load unpacked και επιλέξτε τον φάκελο chromium. Στον Firefox ανοίξτε το about:debugging και φορτώστε το manifest από τον φάκελο firefox.",
   "browsers.excluded": "Ποτέ λήψεις από αυτούς τους ιστότοπους",
   "browsers.types": "Τύποι αρχείων που αναλαμβάνονται",

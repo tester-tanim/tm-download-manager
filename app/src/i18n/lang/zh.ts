@@ -148,6 +148,7 @@ export const texts: Texts = {
   "browsers.checked": "检查时间：{time}",
   "browsers.folder": "扩展文件夹",
   "browsers.openFolder": "打开扩展文件夹",
+  "extension.title": "添加浏览器扩展",
   "browsers.install": "安装扩展：打开浏览器的扩展页面，启用 Developer mode，选择 Load unpacked，然后选中 chromium 文件夹。在 Firefox 中打开 about:debugging，从 firefox 文件夹加载 manifest。",
   "browsers.excluded": "从不接管这些网站的下载",
   "browsers.types": "要接管的文件类型",

@@ -148,6 +148,7 @@ export const texts: Texts = {
   "browsers.checked": "Vérifié à {time}",
   "browsers.folder": "Dossier de l’extension",
   "browsers.openFolder": "Ouvrir le dossier de l’extension",
+  "extension.title": "Ajouter l’extension du navigateur",
   "browsers.install": "Pour installer l’extension : ouvrez la page des extensions du navigateur, activez Developer mode, choisissez Load unpacked et sélectionnez le dossier chromium. Dans Firefox, ouvrez about:debugging et chargez le manifeste du dossier firefox.",
   "browsers.excluded": "Ne jamais prendre les téléchargements de ces sites",
   "browsers.types": "Types de fichiers à prendre en charge",

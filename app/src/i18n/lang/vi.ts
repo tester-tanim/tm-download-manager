@@ -148,6 +148,7 @@ export const texts: Texts = {
   "browsers.checked": "Đã kiểm tra lúc {time}",
   "browsers.folder": "Thư mục tiện ích",
   "browsers.openFolder": "Mở thư mục tiện ích",
+  "extension.title": "Thêm tiện ích trình duyệt",
   "browsers.install": "Để cài tiện ích: mở trang tiện ích của trình duyệt, bật Developer mode, chọn Load unpacked rồi chọn thư mục chromium. Trong Firefox, mở about:debugging và nạp manifest từ thư mục firefox.",
   "browsers.excluded": "Không bao giờ nhận tải xuống từ các trang này",
   "browsers.types": "Loại tệp được nhận",

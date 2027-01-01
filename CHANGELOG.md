@@ -2,7 +2,7 @@
 
 One `## x.y.z` section for each release, with `### What's new` and `### Fixed`. The section becomes the release notes on GitHub and the notes the app shows before updating. The Release workflow fails without it.
 
-## 0.4.0
+## 0.4.1
 
 ### What's new
 
@@ -16,8 +16,8 @@ One `## x.y.z` section for each release, with `### What's new` and `### Fixed`. 
 - TM Download Manager for Linux: `.deb` and `.rpm` packages.
 - A progress window opens when a download starts: percent, speed, time left, and every connection
   under "Show details". Settings > General turns it off.
-- The browser extension comes with the app, with nothing else to download: the first start and
-  Settings > Browsers open its folder.
+- The browser extension comes with the app, with nothing else to download. After installing, the
+  app shows how to add it to your browsers.
 - New settings: which sounds play, clearing completed downloads from the list, starting known file
   types without asking, the speeds in the status bar, and hiding the tray icon.
 

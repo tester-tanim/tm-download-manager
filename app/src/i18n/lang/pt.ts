@@ -148,6 +148,7 @@ export const texts: Texts = {
   "browsers.checked": "Verificado às {time}",
   "browsers.folder": "Pasta da extensão",
   "browsers.openFolder": "Abrir a pasta da extensão",
+  "extension.title": "Adicionar a extensão do navegador",
   "browsers.install": "Para instalar a extensão: abra a página de extensões do navegador, ative Developer mode, escolha Load unpacked e selecione a pasta chromium. No Firefox, abra about:debugging e carregue o manifesto da pasta firefox.",
   "browsers.excluded": "Nunca assumir downloads destes sites",
   "browsers.types": "Tipos de arquivo assumidos",

@@ -148,6 +148,7 @@ export const texts: Texts = {
   "browsers.checked": "Diperiksa pukul {time}",
   "browsers.folder": "Folder ekstensi",
   "browsers.openFolder": "Buka folder ekstensi",
+  "extension.title": "Tambahkan ekstensi browser",
   "browsers.install": "Untuk memasang ekstensi: buka halaman ekstensi peramban, nyalakan Developer mode, pilih Load unpacked, lalu pilih folder chromium. Di Firefox buka about:debugging dan muat manifest dari folder firefox.",
   "browsers.excluded": "Jangan pernah ambil unduhan dari situs ini",
   "browsers.types": "Jenis berkas yang diambil alih",

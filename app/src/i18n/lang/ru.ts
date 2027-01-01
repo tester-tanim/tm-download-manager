@@ -148,6 +148,7 @@ export const texts: Texts = {
   "browsers.checked": "Проверено в {time}",
   "browsers.folder": "Папка расширения",
   "browsers.openFolder": "Открыть папку расширения",
+  "extension.title": "Добавить расширение браузера",
   "browsers.install": "Чтобы установить расширение: откройте страницу расширений браузера, включите Developer mode, нажмите Load unpacked и выберите папку chromium. В Firefox откройте about:debugging и загрузите манифест из папки firefox.",
   "browsers.excluded": "Никогда не перехватывать с этих сайтов",
   "browsers.types": "Типы файлов для перехвата",

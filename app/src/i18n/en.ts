@@ -165,6 +165,7 @@ export const en = {
   "browsers.checked": "Checked at {time}",
   "browsers.folder": "Extension folder",
   "browsers.openFolder": "Open the extension folder",
+  "extension.title": "Add the browser extension",
   "browsers.install": "To install the extension: open the browser's extensions page, turn on Developer mode, choose Load unpacked and pick the chromium folder. In Firefox, open about:debugging and load the manifest from the firefox folder.",
   "browsers.excluded": "Never take over downloads from these sites",
   "browsers.types": "File types to take over",

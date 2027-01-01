@@ -148,6 +148,7 @@ export const texts: Texts = {
   "browsers.checked": "檢查時間：{time}",
   "browsers.folder": "擴充功能資料夾",
   "browsers.openFolder": "開啟擴充功能資料夾",
+  "extension.title": "新增瀏覽器擴充功能",
   "browsers.install": "安裝擴充功能：開啟瀏覽器的擴充功能頁面，啟用 Developer mode，選擇 Load unpacked，再選取 chromium 資料夾。在 Firefox 中開啟 about:debugging，從 firefox 資料夾載入 manifest。",
   "browsers.excluded": "永不接管這些網站的下載",
   "browsers.types": "要接管的檔案類型",

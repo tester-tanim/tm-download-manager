@@ -5,7 +5,18 @@ Set-Location $root
 
 function Invoke-Step([string]$Name, [scriptblock]$Body) {
     Write-Host "== $Name" -ForegroundColor Cyan
-    & $Body
+    if (-not $env:GITHUB_ACTIONS) { & $Body }
+    else {
+        & $Body 2>&1 | ForEach-Object { "$_" } | Tee-Object -Variable log
+        if ($LASTEXITCODE -ne 0) {
+            # On the run's page too: the log itself can only be read after signing in.
+            $plain = $log -replace '\x1b\[[0-9;]*m'
+            $why = @($plain | Select-String 'panicked at|FAILED|^error|^\s*(FAIL|×)|assertion' -Context 0, 3 |
+                ForEach-Object { $_.Line; $_.Context.PostContext }) + @($plain | Select-Object -Last 8)
+            $text = ($why | Select-Object -First 50) -join "`n"
+            "::error title=$Name failed::" + $text.Replace('%', '%25').Replace("`r", '').Replace("`n", '%0A')
+        }
+    }
     if ($LASTEXITCODE -ne 0) { throw "$Name failed (exit $LASTEXITCODE)" }
 }
 

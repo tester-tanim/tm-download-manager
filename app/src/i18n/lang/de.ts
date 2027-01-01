@@ -148,6 +148,7 @@ export const texts: Texts = {
   "browsers.checked": "Geprüft um {time}",
   "browsers.folder": "Ordner der Erweiterung",
   "browsers.openFolder": "Ordner der Erweiterung öffnen",
+  "extension.title": "Browser-Erweiterung hinzufügen",
   "browsers.install": "So installierst du die Erweiterung: Öffne die Erweiterungsseite des Browsers, schalte Developer mode ein, wähle Load unpacked und dann den Ordner chromium. In Firefox öffne about:debugging und lade das Manifest aus dem Ordner firefox.",
   "browsers.excluded": "Von diesen Seiten nie Downloads übernehmen",
   "browsers.types": "Dateitypen, die übernommen werden",

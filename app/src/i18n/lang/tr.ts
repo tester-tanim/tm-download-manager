@@ -148,6 +148,7 @@ export const texts: Texts = {
   "browsers.checked": "{time} itibarıyla denetlendi",
   "browsers.folder": "Uzantı klasörü",
   "browsers.openFolder": "Uzantı klasörünü aç",
+  "extension.title": "Tarayıcı uzantısını ekle",
   "browsers.install": "Uzantıyı kurmak için: tarayıcının uzantılar sayfasını açın, Developer mode’u etkinleştirin, Load unpacked’i seçip chromium klasörünü gösterin. Firefox’ta about:debugging’i açıp firefox klasöründeki manifest dosyasını yükleyin.",
   "browsers.excluded": "Bu sitelerden indirmeleri asla devralma",
   "browsers.types": "Devralınan dosya türleri",

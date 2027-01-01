@@ -7,9 +7,9 @@ import { Check, Dialog, Field } from "./common.tsx";
 
 /** Survives the redraw a new language causes. */
 let step = 0;
-const STEPS = 3;
+const STEPS = 2;
 
-/** The first start: language and look, download folder, browser. */
+/** The first start: language and look, then the download folder. The extension is offered next. */
 export function Welcome({ settings }: { settings: Settings }) {
   const [at, setAt] = useState(step);
   const version = useStore((s) => s.version);
@@ -57,18 +57,6 @@ export function Welcome({ settings }: { settings: Settings }) {
               onChange={(v) => save({ general: { launchAtStartup: v } })} />
             <Check label={t("settings.closeToTray")} checked={settings.general.closeToTray}
               onChange={(v) => save({ general: { closeToTray: v } })} />
-          </>
-        )}
-        {at === 2 && (
-          <>
-            <p>{t("welcome.browser")}</p>
-            <span className="note">{t("browsers.install")}</span>
-            <div className="inline">
-              <button type="button" className="button" onClick={() => void run(api.openExtensionFolder())}>
-                {t("browsers.openFolder")}
-              </button>
-            </div>
-            <span className="note">{t("welcome.later")}</span>
           </>
         )}
         <div className="actions">

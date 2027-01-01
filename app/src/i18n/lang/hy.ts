@@ -148,6 +148,7 @@ export const texts: Texts = {
   "browsers.checked": "Ստուգվել է {time}-ին",
   "browsers.folder": "Ընդլայնման թղթապանակ",
   "browsers.openFolder": "Բացել ընդլայնման պանակը",
+  "extension.title": "Ավելացնել դիտարկիչի ընդլայնումը",
   "browsers.install": "Ընդլայնումը տեղադրելու համար՝ բացեք զննարկչի ընդլայնումների էջը, միացրեք Developer mode-ը, ընտրեք Load unpacked և նշեք chromium թղթապանակը։ Firefox-ում բացեք about:debugging-ը և բեռնեք manifest-ը firefox թղթապանակից։",
   "browsers.excluded": "Երբեք չստանձնել ներբեռնումներ այս կայքերից",
   "browsers.types": "Ստանձնվող ֆայլերի տեսակները",
