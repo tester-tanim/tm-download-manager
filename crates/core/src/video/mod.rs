@@ -45,6 +45,11 @@ pub use tools::{Tool, ToolInfo, ToolPhase, ToolProgress, ToolSource, ToolStatus,
 use probe::ToolPaths;
 use tokio::sync::mpsc::UnboundedSender;
 
+/// Whether `url` is the page of one YouTube video.
+pub fn is_youtube_video(url: &str) -> bool {
+    probe::is_youtube_video(url, false)
+}
+
 /// The options for a retry after yt-dlp couldn't read the "Cookies from browser" cookies: a
 /// locked or unreadable browser must not break videos that need no login.
 fn without_browser_cookies(opts: &VideoOptions, err: &VideoError) -> VideoOptions {
@@ -402,6 +407,9 @@ impl VideoService {
     /// `ctx.want_playlist`) are listed flat.
     pub async fn probe(&self, url: &str, ctx: &RequestContext) -> Result<Probe> {
         let url = &probe::extractor_url(url);
+        if let Some(found) = self.quick_probe(url, ctx.want_playlist).await {
+            return Ok(found);
+        }
         match self.probe_opts(url, ctx).await {
             Err(e) => match without_page_cookies(url, ctx, &e) {
                 Some(clean) => self.probe_opts(url, &clean).await,
@@ -409,6 +417,33 @@ impl VideoService {
             },
             r => r,
         }
+    }
+
+    /// One YouTube video read the fast way, without anybody's session. `None`: it isn't one, or
+    /// it has to be asked the usual way (an age check, a members' video, a live stream).
+    pub async fn quick_probe(&self, url: &str, want_playlist: bool) -> Option<Probe> {
+        let opts = self.options();
+        // Who picked a browser's cookies wants the answer for that account.
+        if opts.cookies_from_browser.is_some() || !probe::is_youtube_video(url, want_playlist) {
+            return None;
+        }
+        let ytdlp = self.require(Tool::YtDlp).ok()?;
+        let ctx = RequestContext::default();
+        let tail = probe::probe_args(url, &ctx);
+        let args = probe::quick_args(self.build_args(url, &ctx, None, tail, &opts));
+        let ask = probe::run_probe_json(&ytdlp, args);
+        let why = match tokio::time::timeout(probe::QUICK_LIMIT, ask).await {
+            Ok(Ok(json)) => match model::parse_probe_json(&json) {
+                Ok(Probe::Video(v)) if !v.is_live && v.formats.iter().any(|f| f.usable) => {
+                    return Some(Probe::Video(v));
+                }
+                _ => "nothing to download".to_string(),
+            },
+            Ok(Err(e)) => e.to_string(),
+            Err(_) => "it took too long".to_string(),
+        };
+        tracing::info!("no quick answer from YouTube ({why}); asking the usual way");
+        None
     }
 
     async fn probe_opts(&self, url: &str, ctx: &RequestContext) -> Result<Probe> {
@@ -708,6 +743,27 @@ mod tests {
             tool: Tool::YtDlp,
             code: Some(1),
             message: message.into(),
+        }
+    }
+
+    #[test]
+    fn only_single_youtube_videos_are_asked_quickly() {
+        for (url, alone, in_list) in [
+            (
+                "https://www.youtube.com/watch?v=aqz-KE-bpKQ&t=5s",
+                true,
+                true,
+            ),
+            ("https://youtu.be/aqz-KE-bpKQ?si=x", true, true),
+            ("https://www.youtube.com/shorts/aqz-KE-bpKQ", true, true),
+            ("https://www.youtube.com/watch?v=a&list=PL1", true, false),
+            ("https://www.youtube.com/playlist?list=PL1", false, false),
+            ("https://www.youtube.com/@channel/videos", false, false),
+            ("https://www.youtube.com/", false, false),
+            ("https://vimeo.com/watch?v=aqz-KE-bpKQ", false, false),
+        ] {
+            assert_eq!(probe::is_youtube_video(url, false), alone, "{url}");
+            assert_eq!(probe::is_youtube_video(url, true), in_list, "{url}");
         }
     }
 

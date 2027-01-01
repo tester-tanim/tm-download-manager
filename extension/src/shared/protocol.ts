@@ -219,6 +219,8 @@ export interface ProbeVideoRequest {
   type: 'probeVideo';
   pageUrl: string;
   cookies?: string;
+  /** Before any click: the app reads a YouTube video without a session and answers only `ok`. */
+  early?: boolean;
   userAgent: string;
 }
 

@@ -446,6 +446,37 @@ try {
     return `menu: ${labels.join(' | ')}`;
   });
 
+  await step('(2e) a YouTube video is read ahead of the click, once and without cookies', async () => {
+    const url = 'https://www.youtube.com/watch?v=e2e';
+    await sw.evaluate(async () => {
+      const k = 'tmdm.state';
+      const st = (await chrome.storage.local.get(k))[k];
+      await chrome.storage.local.set({ [k]: { ...st, settingsSource: 'local', settings: { ...st.settings, videoSites: ['youtube.com'] } } });
+    });
+    await context.route('https://www.youtube.com/**', (r) =>
+      r.fulfill({ contentType: 'text/html', headers: { 'set-cookie': 'SID=secret; Secure' }, body: '<title>E2E</title><div id="movie_player" style="width:640px;height:360px"><video style="width:640px;height:360px;background:#000"></video></div>' }));
+    const yt = await context.newPage();
+    const since = Date.now();
+    const reads = () => mock.messages.filter((m) => m.receivedAt >= since && m.msg.type === 'probeVideo').map((m) => m.msg);
+    await yt.goto(url);
+    await sleep(800);
+    assert.equal(reads().length, 0, 'nothing is read before the button shows');
+    await yt.mouse.move(200, 150);
+    await yt.mouse.move(220, 160);
+    await mock.waitFor((m) => m.type === 'probeVideo' && m.early, 3000, { since });
+    await yt.mouse.move(900, 700);
+    await sleep(1500);
+    await yt.mouse.move(200, 150);
+    await sleep(900);
+    const early = reads();
+    assert.equal(early.length, 1, 'read once');
+    assert.equal(early[0].pageUrl, url);
+    assert.ok(!('cookies' in early[0]), 'no cookies before a click');
+    await yt.close();
+    await context.unroute('https://www.youtube.com/**');
+    await sw.evaluate(() => globalThis.__tmdm.hello(true, true));
+  });
+
   // LinkedIn locks accounts whose session is used elsewhere (ACCOUNT_LOCK_SITES): its pages are
   // read without cookies, and when that fails the menu lists the hovered video's own sources and
   // the pick sends that file. Which post a card belongs to is covered by the linkedin* unit tests.

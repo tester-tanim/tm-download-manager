@@ -2085,6 +2085,11 @@ impl Core {
                         "TM Download Manager is set to leave this site alone".into(),
                     );
                 }
+                // The video button just appeared: read the video for a click that may come.
+                if msg.get("early").and_then(|v| v.as_bool()) == Some(true) {
+                    jobs::probe_early(self, &page_url).await;
+                    return serde_json::json!({"ok": true});
+                }
                 // The extension sends the page's cookies + User-Agent: pass them on to the
                 // probe (the native YouTube resolver needs the session; yt-dlp gets better
                 // cookie coverage on the very first click). Not to sites that lock accounts:

@@ -18,6 +18,8 @@ import { VIDEO_BUTTON_CSS } from './styles';
 const MIN_W = 200;
 const MIN_H = 120;
 const HIDE_DELAY = 900;
+/** The pointer rests on a YouTube video this long before it is read ahead. */
+const EARLY_DELAY = 400;
 /** Pointer travel in px before a press on the button becomes a move instead of a click. */
 const DRAG_SLOP = 4;
 const IS_YOUTUBE = /(^|\.)youtube(-nocookie)?\.com$/.test(location.hostname);
@@ -210,6 +212,9 @@ export class VideoButton {
   private moved: ((spot: ButtonSpot) => void) | null = null;
 
   private minDuration = 0;
+  /** The page whose video was read ahead of the click. */
+  private early = '';
+  private earlyTimer: ReturnType<typeof setTimeout> | undefined;
 
   /** No button on videos shorter than this many seconds; unknown lengths and live ones still get it. */
   setMinDuration(seconds: number): void {
@@ -604,8 +609,21 @@ export class VideoButton {
     this.follow(v);
     // No reading of qualities until the menu is opened: a probe carries the user's cookies to
     // yt-dlp, and a session used outside the browser while merely hovering got accounts locked.
+    // YouTube's videos are read without cookies, so that their list is there at the click.
     this.resetPill();
     this.position();
+    this.readEarly(v);
+  }
+
+  private readEarly(v: HTMLVideoElement): void {
+    clearTimeout(this.earlyTimer);
+    const page = location.href;
+    if (!IS_YOUTUBE || this.early === page) return;
+    this.earlyTimer = setTimeout(() => {
+      if (this.current !== v || location.href !== page) return;
+      this.early = page;
+      void sendInternal({ kind: 'videoEarly', pageUrl: page });
+    }, EARLY_DELAY);
   }
 
   private scheduleHide(): void {

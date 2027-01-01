@@ -37,6 +37,8 @@ export interface VideoOptionsResult {
 export type InternalMessage =
   | { kind: 'bypass'; url?: string; ts: number }
   | { kind: 'videoOptions'; pageUrl: string; title: string; sources?: ElementSource[]; postUrl?: string }
+  /** The button appeared on a YouTube video: read its qualities ahead of the click. */
+  | { kind: 'videoEarly'; pageUrl: string }
   | { kind: 'videoDownload'; pageUrl: string; title: string; option: VideoOption }
   | { kind: 'popupState'; tabId: number }
   | { kind: 'refreshStatus' }

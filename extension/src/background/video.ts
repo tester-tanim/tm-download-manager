@@ -89,6 +89,16 @@ function noticeFor(err: NativeError): string {
   }
 }
 
+/** Has the app read a YouTube video before the click. No cookies go along, the app isn't started for
+ *  it, and a private window's videos are left alone. */
+export async function readEarly(pageUrl: string, tab: chrome.tabs.Tab | undefined): Promise<void> {
+  const { settings } = await getState();
+  if (tab?.incognito || isExcluded([pageUrl, tab?.url], settings.excludedSites) || !isVideoSite(pageUrl, settings.videoSites)) return;
+  await native
+    .request({ type: 'probeVideo', pageUrl, userAgent: userAgent(), early: true }, { noLaunch: true, timeoutMs: 30_000 })
+    .catch(() => {});
+}
+
 export async function videoOptions(
   msg: { pageUrl: string; title: string; sources?: ElementSource[]; postUrl?: string },
   tab: chrome.tabs.Tab | undefined,

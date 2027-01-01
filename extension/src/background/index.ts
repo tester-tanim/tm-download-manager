@@ -19,7 +19,7 @@ import { initRequestTracking } from './requests';
 import { clearTab, getTabMedia, initSniffer, onTabMediaChanged } from './sniffer';
 import { applyAppSettings, getConnection, getState, markConnected, markFailure, onConnectionChange, updateState } from './state';
 import { isAllowedSender } from './sender';
-import { downloadMedia, sendVideo, streamQualities, videoOptions } from './video';
+import { downloadMedia, readEarly, sendVideo, streamQualities, videoOptions } from './video';
 
 export { isAllowedSender };
 
@@ -98,6 +98,9 @@ async function handle(msg: InternalMessage, sender: chrome.runtime.MessageSender
       return { ok: true };
     case 'videoOptions':
       return videoOptions(msg, sender.tab);
+    case 'videoEarly':
+      await readEarly(msg.pageUrl, sender.tab);
+      return { ok: true } satisfies ActionResult;
     case 'videoDownload':
       await sendVideo(msg.pageUrl, msg.title, msg.option, sender.tab);
       return { ok: true } satisfies ActionResult;

@@ -1244,9 +1244,18 @@ impl VideoJob {
         }
 
         self.set(|s| s.detail = Some("Resolving formats".into()));
-        let probe = tokio::select! {
-            r = video.probe(&page_url, &ctx) => r.map_err(|e| anyhow!("{e}"))?,
-            _ = self.cancel.cancelled() => return Err(anyhow!("stopped")),
+        // YouTube's links work for hours: what the quality list just read starts the download at
+        // once. Other sites' may work only once, and a download that goes on needs new ones.
+        let listed = (item.resume.is_none() && crate::video::is_youtube_video(&page_url))
+            .then(|| recent_probe(core, &page_url))
+            .flatten()
+            .and_then(|p| serde_json::from_value::<Probe>(p).ok());
+        let probe = match listed {
+            Some(p) => p,
+            None => tokio::select! {
+                r = video.probe(&page_url, &ctx) => r.map_err(|e| anyhow!("{e}"))?,
+                _ = self.cancel.cancelled() => return Err(anyhow!("stopped")),
+            },
         };
         let mut info = match probe {
             Probe::Video(info) => info,
@@ -1291,6 +1300,8 @@ impl VideoJob {
                 // and fill the disk (#49).
                 Err(e) if e.downcast_ref::<NotEnoughSpace>().is_some() => Err(e),
                 Err(e) if self.stop.lock().is_none() => {
+                    // Its links may be why: the next try reads the page again.
+                    core.0.state.lock().video_probes.remove(&page_url);
                     tracing::warn!(
                         "accelerated video download failed ({e:#}); falling back to yt-dlp"
                     );
@@ -2242,10 +2253,33 @@ pub(crate) fn current_choices(core: &Core, probe: serde_json::Value) -> serde_js
     }
 }
 
+/// Reads a YouTube video before its quality list is asked for, without the browser's session.
+/// Nothing is installed for it, and a video that can't be read this way is left for the click.
+pub(crate) async fn probe_early(core: &Core, page_url: &str) {
+    if !crate::video::is_youtube_video(page_url) || core.0.video.needs_probe_tools().await {
+        return;
+    }
+    let _ = probe_once(core, page_url, async {
+        let probe = core.0.video.quick_probe(page_url, false).await;
+        let probe = probe.ok_or_else(|| anyhow!("no quick answer"))?;
+        Ok(serde_json::to_value(probe)?)
+    })
+    .await;
+}
+
 async fn probe_video_cached(
     core: &Core,
     page_url: &str,
     ctx: RequestContext,
+) -> Result<serde_json::Value> {
+    probe_once(core, page_url, run_probe_video(core, page_url, ctx)).await
+}
+
+/// A recent result, or that of `read`, which waits for one of the same page already running.
+async fn probe_once(
+    core: &Core,
+    page_url: &str,
+    read: impl Future<Output = Result<serde_json::Value>>,
 ) -> Result<serde_json::Value> {
     if let Some(p) = recent_probe(core, page_url) {
         return Ok(p);
@@ -2262,7 +2296,7 @@ async fn probe_video_cached(
         match recent_probe(core, page_url) {
             Some(p) => Ok(p),
             None => {
-                let res = run_probe_video(core, page_url, ctx).await;
+                let res = read.await;
                 if let Ok(p) = &res {
                     remember_probe(&mut core.0.state.lock().video_probes, page_url, p.clone());
                 }

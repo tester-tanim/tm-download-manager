@@ -71,6 +71,38 @@ pub(crate) fn is_youtube(url: &str) -> bool {
         })
 }
 
+/// The first question about a YouTube video: the one client that needs none of YouTube's scripts.
+/// It answers in half the time with the same qualities; for some videos it has no answer.
+const QUICK_YOUTUBE: &str = "youtube:player_client=visionos";
+/// After this long the usual question is asked instead.
+pub(crate) const QUICK_LIMIT: Duration = Duration::from_secs(15);
+
+pub(crate) fn quick_args(mut args: Vec<String>) -> Vec<String> {
+    args.splice(0..0, ["--extractor-args".into(), QUICK_YOUTUBE.into()]);
+    args
+}
+
+/// Whether `url` is one YouTube video (not a list, when `want_playlist`).
+pub(crate) fn is_youtube_video(url: &str, want_playlist: bool) -> bool {
+    let Some(u) = url::Url::parse(url).ok().filter(|_| is_youtube(url)) else {
+        return false;
+    };
+    let has = |name: &str| u.query_pairs().any(|(k, v)| k == name && !v.is_empty());
+    if want_playlist && has("list") {
+        return false;
+    }
+    let mut path = u.path_segments().into_iter().flatten();
+    let (first, second) = (path.next().unwrap_or_default(), path.next());
+    if u.host_str() == Some("youtu.be") {
+        return !first.is_empty();
+    }
+    match first {
+        "watch" => has("v"),
+        "shorts" | "live" | "embed" | "v" => second.is_some_and(|id| !id.is_empty()),
+        _ => false,
+    }
+}
+
 /// Request-context arguments. Cookies go through a Netscape file (see [`netscape_cookies`]).
 /// The browser User-Agent is not forced on YouTube, where yt-dlp picks per-client UAs
 /// that the returned stream URLs are bound to.

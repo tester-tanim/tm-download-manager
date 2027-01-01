@@ -2,6 +2,14 @@
 
 One `## x.y.z` section for each release, with `### What's new` and `### Fixed`. The section becomes the release notes on GitHub and the notes the app shows before updating. The Release workflow fails without it.
 
+## 0.4.2
+
+### Fixed
+
+- YouTube: the list of qualities and sizes comes in about half the time, and usually at once: the
+  video is read as soon as the button shows on it, without your cookies.
+- YouTube: a download starts right after you pick a quality. The video isn't read a second time.
+
 ## 0.4.1
 
 ### What's new

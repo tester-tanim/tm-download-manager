@@ -4,6 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
+use tm_core::ipc::IpcHandler;
 use tm_core::manager::{Core, CoreOptions};
 
 /// A stand-in yt-dlp that appends a line to `runs.txt` for every probe (not `--version`), takes
@@ -138,4 +139,25 @@ async fn a_probe_from_memory_follows_the_codec_and_container_picked_since() {
         "the container picked since"
     );
     assert_eq!(runs(&bin), 1, "all from memory");
+}
+
+#[tokio::test]
+async fn a_youtube_video_read_early_answers_the_click() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (core, bin) = core_with(tmp.path(), "youtube_bbb.json").await;
+    let url = "https://www.youtube.com/watch?v=aqz-KE-bpKQ";
+    let early =
+        |url: &str| serde_json::json!({"type": "probeVideo", "pageUrl": url, "early": true});
+
+    core.handle(early("https://example.com/watch/1")).await;
+    assert_eq!(runs(&bin), 0, "only YouTube is read ahead");
+
+    let reply = core.handle(early(url)).await;
+    assert_eq!(reply, serde_json::json!({"ok": true}));
+    assert_eq!(runs(&bin), 1);
+    let reply = core
+        .handle(serde_json::json!({"type": "probeVideo", "pageUrl": url, "cookies": "a=b"}))
+        .await;
+    assert!(reply["formats"].as_array().unwrap().len() > 3, "{reply}");
+    assert_eq!(runs(&bin), 1, "the click is answered from memory");
 }
