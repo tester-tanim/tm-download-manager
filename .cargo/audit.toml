@@ -1,8 +1,6 @@
 # Advisories that don't apply to this app; `cargo audit` and CI read this file.
 [advisories]
 ignore = [
-    # zbus (D-Bus) is only compiled for Linux; the app is built for Windows.
-    "RUSTSEC-2026-0724",
     # ringbuf, through librqbit's torrent transport: the double free needs an element whose Drop
     # panics, and the buffer holds bytes.
     "RUSTSEC-2026-0293",
