@@ -203,9 +203,6 @@ input[type="radio"] {
   width: auto;
   padding: 1px 4px;
 }
-.statusbar .update-badge {
-  padding: 1px 10px;
-}
 
 /* ---- table ------------------------------------------------------------------------------- */
 .table {

@@ -2,6 +2,17 @@
 
 One `## x.y.z` section for each release, with `### What's new` and `### Fixed`. The section becomes the release notes on GitHub and the notes the app shows before updating. The Release workflow fails without it.
 
+## 0.4.3
+
+### What's new
+
+- An update button in the toolbar, always there: it looks for a new version, shows what it brings,
+  and installs it.
+
+### Fixed
+
+- The update window shows what's new in the version it offers.
+
 ## 0.4.2
 
 ### Fixed

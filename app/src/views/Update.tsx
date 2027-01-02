@@ -1,3 +1,4 @@
+import { CircleArrowUp } from "lucide-react";
 import { t } from "../i18n/index.ts";
 import { api } from "../lib/api.ts";
 import { formatBytes } from "../lib/format.ts";
@@ -103,6 +104,27 @@ export function UpdatePanel() {
   }
 }
 
+/** Always in the toolbar: looks for an update, or names the one that was found. */
+export function UpdateButton({ onOpen }: { onOpen: () => void }) {
+  const status = useStore((s) => s.update);
+  const found = "version" in status;
+  const label = found ? t("update.badge", { version: status.version }) : t("update.check");
+  return (
+    <button
+      className={found ? "button primary" : "button"}
+      title={label}
+      aria-label={label}
+      onClick={() => {
+        onOpen();
+        if (!found && status.state !== "checking") void run(api.checkForUpdates());
+      }}
+    >
+      <CircleArrowUp size={15} />
+      {found && <span>{label}</span>}
+    </button>
+  );
+}
+
 /** The release notes, as plain text: headings without their Markdown marks. */
 function Notes({ text }: { text: string }) {
   const plain = text.replace(/^#{1,6} +/gm, "").trim();
@@ -110,10 +132,12 @@ function Notes({ text }: { text: string }) {
 }
 
 export function UpdateDialog({ onClose }: { onClose: () => void }) {
+  const version = useStore((s) => s.version);
   return (
     <Dialog onClose={onClose} label={t("update.title")}>
       <div className="form">
         <h1>{t("update.title")}</h1>
+        <span className="note">{t("update.version", { version })}</span>
         <UpdatePanel />
         <div className="actions">
           <button type="button" className="button" onClick={onClose}>

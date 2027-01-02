@@ -20,7 +20,7 @@ import { StatisticsDialog } from "./views/Statistics.tsx";
 import { ArchiveDialog } from "./views/Archive.tsx";
 import { MediaDialog } from "./views/Media.tsx";
 import { BatchDialog, LinkCheckDialog } from "./views/Tools.tsx";
-import { UpdateDialog } from "./views/Update.tsx";
+import { UpdateButton, UpdateDialog } from "./views/Update.tsx";
 import { AddExtension, useExtensionOffer } from "./views/AddExtension.tsx";
 import { Welcome } from "./views/Welcome.tsx";
 
@@ -59,7 +59,6 @@ export function App() {
   const selected = useStore((s) => s.selected);
   const anchor = useStore((s) => s.anchor);
   const settings = useStore((s) => s.settings);
-  const update = useStore((s) => s.update);
   const queues = useStore((s) => s.queues);
   const error = useStore((s) => s.error);
   const version = useStore((s) => s.version);
@@ -316,6 +315,7 @@ export function App() {
             <Filter size={15} />
           </button>
         )}
+        <UpdateButton onOpen={() => setDialog({ kind: "update" })} />
         {!hidden.includes("help") && (
           <button className="button" title={t("help.title")} aria-label={t("help.title")} onClick={actions.help}>
             <CircleHelp size={15} />
@@ -367,11 +367,6 @@ export function App() {
         {chosen.length > 1 && <span>{t("status.selected", { count: chosen.length })}</span>}
         <span>{t("status.active", { count: running.length })}</span>
         <span className="spacer">↓ {formatSpeed(totalSpeed)}</span>
-        {(update.state === "available" || update.state === "downloading" || update.state === "ready") && (
-          <button className="button primary update-badge" onClick={() => setDialog({ kind: "update" })}>
-            {t("update.badge", { version: update.version })}
-          </button>
-        )}
         {settings && (
           <label className="inline">
             {t("status.limit")}
