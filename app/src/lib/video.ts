@@ -31,9 +31,11 @@ const preset = (id: string, kind: "video" | "audio", label: string, extra: Parti
   ...extra,
 });
 
-/** What a playlist offers: each video's formats are only read when it is downloaded. */
+/** What several videos at once offer: each video's formats are only read when it is downloaded. */
 export const PLAYLIST_CHOICES: VideoChoice[] = [
   preset("best", "video", "Best available"),
+  preset("v2160", "video", "2160p", { height: 2160 }),
+  preset("v1440", "video", "1440p", { height: 1440 }),
   preset("v1080", "video", "1080p", { height: 1080 }),
   preset("v720", "video", "720p", { height: 720 }),
   preset("v480", "video", "480p", { height: 480 }),

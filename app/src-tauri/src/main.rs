@@ -368,6 +368,7 @@ fn main() {
             commands::cancel_video,
             commands::video_file_name,
             commands::video_file_exists,
+            commands::already_listed,
             commands::is_archive,
             commands::archive_contents,
             commands::extract_archive,

@@ -543,6 +543,12 @@ pub async fn video_file_name(
     Ok(core.video_file_name(&page_url, &title, &choice, &options))
 }
 
+/// For each address, the download that has it in the list already.
+#[tauri::command]
+pub async fn already_listed(core: State<'_, Core>, urls: Vec<String>) -> Cmd<Vec<Option<String>>> {
+    Ok(core.all_listed(&urls))
+}
+
 /// Whether a file of this name is already in the folder the video would be saved into.
 #[tauri::command]
 pub async fn video_file_exists(

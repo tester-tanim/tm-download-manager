@@ -8,7 +8,9 @@ import {
   Film,
   Folder,
 } from "lucide-react";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { t } from "../i18n/index.ts";
+import { api } from "../lib/api.ts";
 import { useStore } from "../lib/store.ts";
 
 const ICONS: Record<string, typeof FileIcon> = {
@@ -79,6 +81,28 @@ export function Dialog({
         </div>
       )}
     </dialog>
+  );
+}
+
+/** Warns that the download `id` has this address already, and offers to go to it instead. */
+export function Already({ id, onShown }: { id: string; onShown: () => void }) {
+  const done = useStore((s) => s.items.get(id)?.status === "completed");
+  // The file may have been moved or deleted since.
+  const [error, setError] = useState("");
+  const go = (show: Promise<void>) => void show.then(onShown, (e: unknown) => setError(String(e)));
+  return (
+    <div className="inline warning" role="status">
+      <span>{t(done ? "capture.downloaded" : "capture.already")}</span>
+      {done && (
+        <button type="button" className="button" onClick={() => go(api.openItem(id))}>
+          {t("done.open")}
+        </button>
+      )}
+      <button type="button" className="button" onClick={() => go(api.openDetails(id))}>
+        {t("capture.showExisting")}
+      </button>
+      {error && <span className="error">{error}</span>}
+    </div>
   );
 }
 

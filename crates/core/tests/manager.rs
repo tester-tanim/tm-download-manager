@@ -1307,6 +1307,7 @@ async fn links_added_together_show_their_sizes() {
             save_dir: None,
             mode: StartMode::Later,
             names: Default::default(),
+            ..Default::default()
         })
         .unwrap();
     assert_eq!(

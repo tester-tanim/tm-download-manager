@@ -58,6 +58,9 @@ pub struct BatchEntry {
     pub category: String,
     pub referer: Option<String>,
     pub text: Option<String>,
+    /// A video's page: its quality can be chosen.
+    #[serde(default)]
+    pub video: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]

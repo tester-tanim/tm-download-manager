@@ -6,6 +6,7 @@ describe("the quality a video window starts with", () => {
 
   it("is the best one no taller than the preferred height", () => {
     expect(defaultVideo(video, 0)?.id).toBe("best");
+    expect(defaultVideo(video, 2160)?.id).toBe("v2160");
     expect(defaultVideo(video, 720)?.id).toBe("v720");
     expect(defaultVideo(video, 900)?.id).toBe("v720");
   });

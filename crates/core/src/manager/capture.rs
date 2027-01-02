@@ -118,6 +118,10 @@ pub struct BatchDecision {
     pub mode: StartMode,
     /// Names typed in the window, by link address (#144).
     pub names: std::collections::HashMap<String, String>,
+    /// The quality for the links that are videos. `null`: as Settings › Video says.
+    pub choice: serde_json::Value,
+    /// The videos one after another (the "One at a time" queue).
+    pub one_at_a_time: bool,
 }
 
 #[derive(Debug, Clone, Deserialize, Default)]
@@ -905,6 +909,7 @@ impl Core {
                 }
                 if video {
                     e.category = "video".into();
+                    e.video = true;
                 }
                 if e.category.is_empty() {
                     e.category = categories::classify(&st.categories, &e.file_name);
@@ -1020,12 +1025,12 @@ impl Core {
                 // A video's page: the video in the usual quality (Settings › Video), not the
                 // page's HTML (#430). Its title comes once the page is read.
                 if is_video_page(&e.url) {
-                    let (choice, options) = (serde_json::Value::Null, serde_json::json!({}));
+                    let (choice, options) = (&d.choice, serde_json::json!({}));
                     let url = e.url.clone();
                     let mut n = self.video_item(
-                        &settings, url, &choice, &options, None, None, None, None, None,
+                        &settings, url, choice, &options, None, None, None, None, None,
                     );
-                    let ext = jobs::video_ext(&choice, &options, &settings);
+                    let ext = jobs::video_ext(choice, &options, &settings);
                     if let Some(name) = file_name
                         .filter(|n| *n != e.file_name)
                         .and_then(|f| typed_video_name(&f, &ext))
@@ -1048,6 +1053,14 @@ impl Core {
                 }
             })
             .collect();
+        if d.one_at_a_time && matches!(d.mode, StartMode::Now | StartMode::Later) {
+            let (videos, files): (Vec<_>, Vec<_>) = entries
+                .into_iter()
+                .partition(|n| n.kind == Some(ItemKind::Video));
+            let mut items = self.add_one_at_a_time(videos, &d.mode)?;
+            items.extend(self.add_items(files, d.mode)?);
+            return Ok(items);
+        }
         self.add_items(entries, d.mode)
     }
 
@@ -1308,29 +1321,58 @@ impl Core {
             vec![n]
         };
         if playlist && d.one_at_a_time && matches!(d.mode, StartMode::Now | StartMode::Later) {
-            let queue = self.one_at_a_time_queue()?;
-            let items = self.add_items(entries, StartMode::Queue(queue.clone()))?;
-            if d.mode == StartMode::Now {
-                self.start_queue(&queue);
-            }
-            return Ok(items);
+            return self.add_one_at_a_time(entries, &d.mode);
         }
         self.add_items(entries, d.mode)
     }
 
-    /// The newest download in the list (not in Trash) for this address, as given or after its
-    /// redirects, so the dialog can point to it before a second copy starts (#221).
-    pub fn already_listed(&self, url: &str) -> Option<String> {
-        let url = url.trim();
-        if url.is_empty() {
-            return None;
+    /// Adds downloads that run one after another, and starts the first unless it is for later.
+    fn add_one_at_a_time(
+        &self,
+        entries: Vec<NewItem>,
+        mode: &StartMode,
+    ) -> Result<Vec<DownloadItem>> {
+        if entries.is_empty() {
+            return Ok(Vec::new());
         }
+        let queue = self.one_at_a_time_queue()?;
+        let items = self.add_items(entries, StartMode::Queue(queue.clone()))?;
+        if *mode == StartMode::Now {
+            self.start_queue(&queue);
+        }
+        Ok(items)
+    }
+
+    /// The newest download in the list (not in Trash) for this address, as given or after its
+    /// redirects, so the dialog can point to it before a second copy starts (#221). A YouTube
+    /// video is the same one whichever way its link is written.
+    pub fn already_listed(&self, url: &str) -> Option<String> {
+        self.all_listed(&[url.to_string()]).pop().flatten()
+    }
+
+    /// [`Self::already_listed`] for each of `urls`, reading the list once.
+    pub fn all_listed(&self, urls: &[String]) -> Vec<Option<String>> {
+        let wanted: Vec<String> = urls.iter().map(|u| same_address(u.trim())).collect();
+        let mut found: std::collections::HashMap<&str, Option<(Timestamp, String)>> = wanted
+            .iter()
+            .filter(|u| !u.is_empty())
+            .map(|u| (u.as_str(), None))
+            .collect();
         let st = self.0.state.lock();
-        st.items
-            .values()
-            .filter(|i| !i.trashed && (i.url == url || i.final_url.as_deref() == Some(url)))
-            .max_by_key(|i| i.added_at)
-            .map(|i| i.id.clone())
+        for i in st.items.values().filter(|i| !i.trashed) {
+            for address in std::iter::once(&i.url).chain(&i.final_url) {
+                if let Some(newest) = found.get_mut(same_address(address).as_str())
+                    && newest.as_ref().is_none_or(|(at, _)| *at < i.added_at)
+                {
+                    *newest = Some((i.added_at, i.id.clone()));
+                }
+            }
+        }
+        drop(st);
+        wanted
+            .iter()
+            .map(|u| Some(found.get(u.as_str())?.as_ref()?.1.clone()))
+            .collect()
     }
 
     /// The folders picked lately, newest first, for the save-folder menus (#212).
@@ -2057,6 +2099,7 @@ impl Core {
                                     referer: str_of("referrer"),
                                     text: str_of("text"),
                                     category: String::new(),
+                                    video: false,
                                     url,
                                 })
                             })
@@ -2876,6 +2919,11 @@ pub(crate) fn render_name_template(template: &str, title: &str, id: Option<&str>
     crate::video::template::render_name(template, &known, "")
 }
 
+/// What two links to the same thing have in common: the address, or the id of a YouTube video.
+fn same_address(url: &str) -> String {
+    video_id(url).map_or_else(|| url.to_string(), |id| format!("youtube:{id}"))
+}
+
 /// The site's video id where it is in the URL (YouTube watch/shorts/youtu.be links).
 pub(crate) fn video_id(page_url: &str) -> Option<String> {
     let u = url::Url::parse(page_url).ok()?;
@@ -3420,6 +3468,79 @@ mod file_name_tests {
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_video_is_known_however_its_link_is_written() {
+        let tmp = tempfile::tempdir().unwrap();
+        let core = core_in(tmp.path()).await;
+        let add = |url: &str| {
+            let item = NewItem {
+                url: url.into(),
+                kind: Some(ItemKind::Video),
+                ..Default::default()
+            };
+            core.add_items(vec![item], StartMode::Later).unwrap()[0]
+                .id
+                .clone()
+        };
+        let id = add("https://www.youtube.com/watch?v=aqz-KE-bpKQ&t=3");
+        let links = [
+            "https://youtu.be/aqz-KE-bpKQ?si=abc",
+            "https://www.youtube.com/shorts/aqz-KE-bpKQ",
+            "https://m.youtube.com/watch?list=PL1&v=aqz-KE-bpKQ",
+            "https://youtu.be/dQw4w9WgXcQ",
+            "https://www.youtube.com/playlist?list=PL1",
+            "",
+        ]
+        .map(String::from);
+        let here = Some(id.clone());
+        assert_eq!(
+            core.all_listed(&links),
+            [here.clone(), here.clone(), here, None, None, None]
+        );
+        // The newest one, and none once they are in Trash.
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        let newer = add(&links[0]);
+        assert_eq!(core.already_listed(&links[1]), Some(newer.clone()));
+        core.delete_items(&[id, newer], false, false).await.unwrap();
+        assert_eq!(core.already_listed(&links[1]), None);
+        core.shutdown().await;
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn the_videos_of_a_batch_take_one_quality_and_wait_their_turn() {
+        let tmp = tempfile::tempdir().unwrap();
+        let core = core_in(tmp.path()).await;
+        let batch = core
+            .batch_from_text(
+                "https://youtu.be/aqz-KE-bpKQ https://youtu.be/dQw4w9WgXcQ https://example.invalid/a.zip",
+            )
+            .unwrap();
+        assert_eq!(
+            batch.entries.iter().map(|e| e.video).collect::<Vec<_>>(),
+            [true, true, false]
+        );
+        let items = core
+            .confirm_batch(BatchDecision {
+                id: batch.id,
+                urls: batch.entries.into_iter().map(|e| e.url).collect(),
+                mode: StartMode::Later,
+                choice: serde_json::json!({"id": "a-mp3", "kind": "audio", "label": "MP3", "audioFormat": "mp3"}),
+                one_at_a_time: true,
+                ..Default::default()
+            })
+            .unwrap();
+        for video in &items[..2] {
+            assert_eq!(video.queue_id.as_deref(), Some(ONE_AT_A_TIME_QUEUE));
+            assert_eq!(video.category, "music");
+            assert!(video.file_name.ends_with(".mp3"), "{}", video.file_name);
+            let request = video.request.as_ref().unwrap();
+            assert_eq!(request["choice"]["id"], "a-mp3");
+        }
+        assert_eq!(items[2].file_name, "a.zip");
+        assert_eq!(items[2].queue_id, None);
+        core.shutdown().await;
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn names_typed_in_the_batch_window_are_kept() {
         // #144: a link renamed before downloading keeps its new name (and its category follows
         // the new extension); the others keep theirs.
@@ -3546,6 +3667,7 @@ mod file_name_tests {
                 save_dir: Some(dl.clone()),
                 mode: StartMode::Now,
                 names: [(typed.to_string(), "Mine.mkv".to_string())].into(),
+                ..Default::default()
             })
             .unwrap();
         let ids: Vec<String> = items.iter().map(|i| i.id.clone()).collect();

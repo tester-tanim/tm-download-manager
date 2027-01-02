@@ -466,7 +466,7 @@ export type UpdateStatus =
 export interface Batch {
   id: string;
   title: string;
-  entries: { url: string; fileName: string; size: number | null }[];
+  entries: { url: string; fileName: string; size: number | null; video: boolean }[];
 }
 
 export interface Capture {

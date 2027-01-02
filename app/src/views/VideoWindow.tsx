@@ -22,7 +22,7 @@ import {
   splitChoices,
   splitLangs,
 } from "../lib/video.ts";
-import { Check, Field } from "./common.tsx";
+import { Already, Check, Field } from "./common.tsx";
 
 const close = () => void api.closeWindow();
 
@@ -34,6 +34,9 @@ export function VideoWindow({ id }: { id: string }) {
   const [probe, setProbe] = useState<VideoProbe | null>(null);
   const [error, setError] = useState("");
   const [tool, setTool] = useState<ToolProgress | null>(null);
+  const [already, setAlready] = useState<string | null>(null);
+  /** The playlist's videos that are in the list. */
+  const [listed, setListed] = useState<ReadonlySet<string>>(new Set());
   const cancel = () => void api.cancelVideo(id).then(close);
 
   const load = async () => {
@@ -42,8 +45,15 @@ export function VideoWindow({ id }: { id: string }) {
     const found = await api.getVideo(id);
     if (!found) return close();
     setRequest(found);
+    void api.alreadyListed([found.pageUrl]).then(([there]) => setAlready(there ?? null));
     try {
-      setProbe(await api.probeVideo(found.pageUrl));
+      const read = await api.probeVideo(found.pageUrl);
+      if (read.kind === "playlist") {
+        const urls = read.entries.map((e) => e.url);
+        const there = await api.alreadyListed(urls);
+        setListed(new Set(urls.filter((_, i) => there[i])));
+      }
+      setProbe(read);
     } catch (e) {
       setError(String(e));
     }
@@ -61,7 +71,12 @@ export function VideoWindow({ id }: { id: string }) {
   }, [id]);
 
   if (!request) return null;
-  if (probe && settings) return <Chooser request={request} probe={probe} prefs={settings.video} cancel={cancel} />;
+  const warning = already && <Already id={already} onShown={cancel} />;
+  if (probe && settings) {
+    return (
+      <Chooser request={request} probe={probe} prefs={settings.video} cancel={cancel} listed={listed} warning={warning} />
+    );
+  }
 
   const share = tool?.total ? Math.min(1, tool.downloaded / tool.total) : null;
   return (
@@ -95,6 +110,7 @@ export function VideoWindow({ id }: { id: string }) {
         <div className="note waiting-url" dir="ltr" title={request.pageUrl}>
           {request.pageUrl}
         </div>
+        {warning}
         <div className="actions">
           <button type="button" className="button" onClick={cancel}>
             {t("common.cancel")}
@@ -115,11 +131,15 @@ function Chooser({
   probe,
   prefs,
   cancel,
+  listed,
+  warning,
 }: {
   request: VideoRequest;
   probe: VideoProbe;
   prefs: VideoSettings;
   cancel: () => void;
+  listed: ReadonlySet<string>;
+  warning: ReactNode;
 }) {
   const queues = useStore((s) => s.queues);
   const downloads = useStore((s) => s.settings?.downloads);
@@ -139,7 +159,7 @@ function Chooser({
   );
   const [audioLang, setAudioLang] = useState("");
   const [picked, setPicked] = useState<ReadonlySet<string>>(
-    () => new Set(playlist?.entries.map((e) => e.url) ?? []),
+    () => new Set(playlist?.entries.map((e) => e.url).filter((url) => !listed.has(url)) ?? []),
   );
   const [oneAtATime, setOneAtATime] = useState(false);
   const [playlistFolder, setPlaylistFolder] = useState(prefs.playlistFolder);
@@ -295,6 +315,7 @@ function Chooser({
           {t("video.drm")}
         </span>
       )}
+      {warning}
 
       {playlist && (
         <>
@@ -319,6 +340,7 @@ function Chooser({
                 <span className="grow">
                   {i + 1}. {e.title ?? e.url}
                 </span>
+                {listed.has(e.url) && <span className="warning">{t("batch.already")}</span>}
                 <span className="note">{e.duration ? formatClock(e.duration) : ""}</span>
               </label>
             ))}
@@ -345,7 +367,7 @@ function Chooser({
               checked={c.id === choice?.id}
               onChange={() => (audioOnly ? setAudioId(c.id) : setVideoId(c.id))}
             />
-            <span className="grow">{label(c)}</span>
+            <span className="grow">{choiceLabel(c)}</span>
             <span className="note">{detail(c)}</span>
           </label>
         ))}
@@ -537,7 +559,7 @@ function languageName(code: string): string {
   }
 }
 
-function label(c: VideoChoice): string {
+export function choiceLabel(c: VideoChoice): string {
   if (c.kind === "audio") return (c.audioFormat ?? "mp3").replace("opus", "Opus").replace(/^(mp3|m4a|flac)$/, (f) => f.toUpperCase());
   return c.id === "best" ? t("video.best") : c.label;
 }

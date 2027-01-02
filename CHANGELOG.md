@@ -2,6 +2,21 @@
 
 One `## x.y.z` section for each release, with `### What's new` and `### Fixed`. The section becomes the release notes on GitHub and the notes the app shows before updating. The Release workflow fails without it.
 
+## 0.4.4
+
+### What's new
+
+- Several videos at once: paste their links into "Batch download" and choose one quality, or audio
+  only, for all of them. They download one after another unless you turn that off.
+- The Download video window says when you already have the video, and opens it. In a playlist or a
+  pasted list, what you already have is marked and left out unless you tick it.
+- 1440p and 2160p can be chosen for a whole playlist.
+
+### Fixed
+
+- A YouTube video is recognised as the same one however its link is written (`youtu.be`, Shorts,
+  with a time or a playlist in it).
+
 ## 0.4.3
 
 ### What's new

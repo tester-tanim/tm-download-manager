@@ -100,10 +100,12 @@ export const en = {
   "capture.rename": "Keep both",
   "capture.overwrite": "Overwrite",
   "capture.already": "This address is already in the list.",
+  "capture.downloaded": "You already downloaded this.",
   "capture.showExisting": "Show it instead",
   "capture.later": "Download later",
   "batch.title": "Links on the page",
   "batch.all": "Selected: {count}",
+  "batch.already": "Already in the list",
   "capture.queue": "Add to queue",
   "capture.start": "Start download",
   "capture.retryLogin": "Try again with this login",
@@ -544,6 +546,7 @@ export const en = {
 
   "batch.addTitle": "Batch download",
   "batch.hint": "One address per line. A range such as [001-100] or [a-z] makes one address for each.",
+  "batch.videoHint": "Video links work too, from YouTube and other sites: you choose one quality for all of them.",
 
   "check.title": "Link check",
   "check.checking": "Checking {count} links…",

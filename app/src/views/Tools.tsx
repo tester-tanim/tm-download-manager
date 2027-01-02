@@ -18,6 +18,7 @@ export function BatchDialog({ initial = "", onClose }: { initial?: string; onClo
       <form className="form" onSubmit={submit}>
         <h1>{t("batch.addTitle")}</h1>
         <span className="note">{t("batch.hint")}</span>
+        <span className="note">{t("batch.videoHint")}</span>
         <textarea autoFocus required rows={10} value={text} onChange={(e) => setText(e.target.value)}
           placeholder={"https://example.com/file[001-100].zip"} />
         <div className="actions">

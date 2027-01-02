@@ -10,10 +10,12 @@ import { fitWindow } from "./lib/fit.ts";
 import { formatBytes, formatDuration, formatSpeed, fractionOf } from "./lib/format.ts";
 import { isRunning } from "./lib/list.ts";
 import { run, useStore } from "./lib/store.ts";
+import { defaultVideo, PLAYLIST_CHOICES, splitChoices } from "./lib/video.ts";
 import type { Batch, Capture, Conflict, StartMode } from "./lib/types.ts";
 import { Extract, ZipPeek } from "./views/Archive.tsx";
-import { Check, Field } from "./views/common.tsx";
+import { Already, Check, Field } from "./views/common.tsx";
 import { Connections, General, useDetails } from "./views/Details.tsx";
+import { choiceLabel } from "./views/VideoWindow.tsx";
 
 const close = () => void api.closeWindow();
 
@@ -96,15 +98,7 @@ export function CaptureWindow({ id }: { id: string }) {
       <div className="note" style={{ overflowWrap: "anywhere" }}>
         {capture.url}
       </div>
-      {capture.already && (
-        <div className="inline warning">
-          <span>{t("capture.already")}</span>
-          <button type="button" className="button"
-            onClick={() => void run(api.openDetails(capture.already!).then(() => api.cancelCapture(id))).then((ok) => ok && close())}>
-            {t("capture.showExisting")}
-          </button>
-        </div>
-      )}
+      {capture.already && <Already id={capture.already} onShown={() => void api.cancelCapture(id).then(close)} />}
       <Field label={t("capture.saveAs")}>
         <input autoFocus value={name} onChange={(e) => setFileName(e.target.value)} />
       </Field>
@@ -345,8 +339,14 @@ export function CompleteWindow({ id }: { id: string }) {
   );
 }
 
+const QUALITIES = splitChoices(PLAYLIST_CHOICES);
+
 export function BatchWindow({ id }: { id: string }) {
   const [batch, setBatch] = useState<Batch | null>(null);
+  const [listed, setListed] = useState<ReadonlySet<string>>(new Set());
+  const [quality, setQuality] = useState<string | null>(null);
+  const [oneAtATime, setOneAtATime] = useState(true);
+  const prefs = useStore((s) => s.settings?.video);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [queueId, setQueueId] = useState("main");
   const queues = useStore((s) => s.queues);
@@ -361,16 +361,26 @@ export function BatchWindow({ id }: { id: string }) {
   });
 
   useEffect(() => {
-    void api.getBatch(id).then((b) => {
+    void run((async () => {
+      const b = await api.getBatch(id);
       if (!b) return close();
+      const urls = b.entries.map((e) => e.url);
+      const there = await api.alreadyListed(urls);
+      setListed(new Set(urls.filter((_, i) => there[i])));
+      setPicked(new Set(urls.filter((_, i) => !there[i])));
       setBatch(b);
-      setPicked(new Set(b.entries.map((e) => e.url)));
-    });
+    })());
   }, [id]);
 
   if (!batch) return null;
+  const videos = batch.entries.filter((e) => e.video && picked.has(e.url)).length;
+  const usual = prefs?.audioOnly
+    ? (QUALITIES.audio.find((c) => c.audioFormat === prefs.audioFormat) ?? QUALITIES.audio[0])
+    : defaultVideo(QUALITIES.video, prefs?.preferredHeight ?? 0);
+  const choice = PLAYLIST_CHOICES.find((c) => c.id === quality) ?? usual ?? null;
   const add = (mode: StartMode) =>
-    void run(api.confirmBatch(id, [...picked], mode)).then((ok) => ok && close());
+    void run(api.confirmBatch(id, [...picked], mode, videos ? choice : null, videos > 1 && oneAtATime))
+      .then((ok) => ok && close());
   const toggle = (url: string, on: boolean) => {
     const next = new Set(picked);
     if (on) next.add(url);
@@ -380,7 +390,7 @@ export function BatchWindow({ id }: { id: string }) {
 
   return (
     <div className="window form batch">
-      <h1>{batch.title || t("batch.title")}</h1>
+      <h1>{batch.title === "Batch download" ? t("batch.addTitle") : batch.title || t("batch.title")}</h1>
       <Check
         label={t("batch.all", { count: picked.size })}
         checked={picked.size === batch.entries.length}
@@ -394,12 +404,27 @@ export function BatchWindow({ id }: { id: string }) {
               <label key={e.url} className="pick-row" title={e.url} style={{ transform: `translateY(${row.start}px)` }}>
                 <input type="checkbox" checked={picked.has(e.url)} onChange={(x) => toggle(e.url, x.target.checked)} />
                 <span className="pick-name">{e.fileName}</span>
+                {listed.has(e.url) && <span className="warning">{t("batch.already")}</span>}
                 {e.size !== null && <span className="note">{formatBytes(e.size)}</span>}
               </label>
             );
           })}
         </div>
       </div>
+      {videos > 0 && (
+        <div className="inline">
+          <span>{t("video.count", { count: videos })}</span>
+          <select value={choice?.id} style={{ width: "auto" }} aria-label={t("video.quality")} onChange={(e) => setQuality(e.target.value)}>
+            <optgroup label={t("video.quality")}>
+              {QUALITIES.video.map((c) => <option key={c.id} value={c.id}>{choiceLabel(c)}</option>)}
+            </optgroup>
+            <optgroup label={t("video.audioOnly")}>
+              {QUALITIES.audio.map((c) => <option key={c.id} value={c.id}>{choiceLabel(c)}</option>)}
+            </optgroup>
+          </select>
+          {videos > 1 && <Check label={t("video.oneAtATime")} checked={oneAtATime} onChange={setOneAtATime} />}
+        </div>
+      )}
       {error && <span className="error">{error}</span>}
       <div className="actions">
         <button className="button start" onClick={close}>

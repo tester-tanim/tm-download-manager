@@ -81,8 +81,10 @@ export const api = {
   openDetails: (id: string) => invoke<void>("open_details", { id }),
   closeWindow: () => invoke<void>("close_window"),
   getBatch: (id: string) => invoke<Batch | null>("get_batch", { id }),
-  confirmBatch: (id: string, urls: string[], mode: StartMode) =>
-    invoke<void>("confirm_batch", { decision: { id, urls, mode } }),
+  confirmBatch: (id: string, urls: string[], mode: StartMode, choice: VideoChoice | null, oneAtATime: boolean) =>
+    invoke<void>("confirm_batch", { decision: { id, urls, mode, choice, oneAtATime } }),
+  /** For each address, the id of the download that has it already. */
+  alreadyListed: (urls: string[]) => invoke<(string | null)[]>("already_listed", { urls }),
   batchFromText: (text: string) => invoke<void>("batch_from_text", { text }),
   upsertQueue: (queue: Queue) => invoke<void>("upsert_queue", { queue }),
   deleteQueue: (id: string) => invoke<void>("delete_queue", { id }),
