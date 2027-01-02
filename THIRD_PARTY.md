@@ -38,6 +38,26 @@ SOFTWARE.
 `vendor/unrar` is the `unrar` crate 0.5.8 (https://github.com/muja/unrar.rs, MIT OR Apache-2.0,
 texts in that folder) with one fix for a read past the end of a buffer.
 
+## Programs the app downloads
+
+These aren't part of the app or its installers. The app fetches them from their own projects when
+they are needed for videos or converting, checks each file's SHA-256 checksum, and runs them as
+separate programs under their own licences.
+
+| Program | Used for | Licence |
+|---|---|---|
+| [yt-dlp](https://github.com/yt-dlp/yt-dlp) | Reading and downloading videos | Unlicense; its ready-made programs include parts under other licences, GPLv3 among them |
+| [FFmpeg](https://ffmpeg.org), built by [BtbN](https://github.com/BtbN/FFmpeg-Builds) | Joining and converting video and sound | GPL |
+| [Deno](https://github.com/denoland/deno) | Running the scripts yt-dlp needs for some sites | MIT |
+
+## Fonts
+
+The website, and the pictures in `docs/img`, use these fonts under the SIL Open Font License 1.1.
+Their licence texts are in `site/fonts`.
+
+- [Baloo Da 2](https://github.com/EkType/Baloo2), Copyright 2019 The Baloo 2 Project Authors
+- Hind Siliguri, Copyright (c) 2015 Indian Type Foundry
+
 ## Libraries
 
 Rust and npm dependencies keep their own licences (see `Cargo.lock` and the `package-lock.json`
