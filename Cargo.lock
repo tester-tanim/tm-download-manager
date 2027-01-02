@@ -6731,7 +6731,7 @@ checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
 
 [[package]]
 name = "tm-core"
-version = "0.4.2"
+version = "0.4.3"
 dependencies = [
  "anyhow",
  "arboard",
@@ -6781,7 +6781,7 @@ dependencies = [
 
 [[package]]
 name = "tm-engine"
-version = "0.4.2"
+version = "0.4.3"
 dependencies = [
  "aes 0.8.4",
  "base64 0.22.1",
@@ -6827,7 +6827,7 @@ dependencies = [
 
 [[package]]
 name = "tm-native-host"
-version = "0.4.2"
+version = "0.4.3"
 dependencies = [
  "getrandom 0.4.3",
  "serde",
@@ -6842,7 +6842,7 @@ dependencies = [
 
 [[package]]
 name = "tm-testserver"
-version = "0.4.2"
+version = "0.4.3"
 dependencies = [
  "aes 0.8.4",
  "base64 0.22.1",
@@ -6864,7 +6864,7 @@ dependencies = [
 
 [[package]]
 name = "tmdm-app"
-version = "0.4.2"
+version = "0.4.3"
 dependencies = [
  "chrono",
  "reqwest",
