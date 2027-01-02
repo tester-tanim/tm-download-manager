@@ -2,6 +2,13 @@
 
 One `## x.y.z` section for each release, with `### What's new` and `### Fixed`. The section becomes the release notes on GitHub and the notes the app shows before updating. The Release workflow fails without it.
 
+## 0.4.6
+
+### Fixed
+
+- Updating from inside the app no longer fails with "403 Forbidden" when GitHub's hourly limit is
+  used up.
+
 ## 0.4.5
 
 ### Fixed

@@ -132,10 +132,22 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }}
         run: |
-          $names = (gh release view $env:TAG --json assets | ConvertFrom-Json).assets.name
+          $assets = (gh release view $env:TAG --json assets | ConvertFrom-Json).assets
+          $names = $assets.name
           foreach ($need in '*.exe', '*.msi', '*.deb', '*.rpm', 'latest.json') {
             if (-not ($names -like $need)) { throw "$need is missing from the release" }
           }
           gh release download $env:TAG --pattern latest.json
           if (-not (Get-Content latest.json -Raw | ConvertFrom-Json).notes) { throw 'latest.json has no notes' }
+          # tauri-action links to api.github.com, which allows 60 requests an hour for each
+          # connection and then answers 403. The ordinary download links have no such limit.
+          $json = Get-Content latest.json -Raw
+          foreach ($asset in $assets) {
+            $link = "https://github.com/$env:GH_REPO/releases/download/$env:TAG/$($asset.name)"
+            $json = $json.Replace("`"$($asset.apiUrl)`"", "`"$link`"")
+          }
+          if ($json -match 'api\.github\.com') { throw 'latest.json still links to api.github.com' }
+          Set-Content latest.json $json -NoNewline
+          gh release upload $env:TAG latest.json --clobber
+          if ($LASTEXITCODE) { throw 'latest.json was not uploaded' }
           gh release edit $env:TAG --draft=false --latest
