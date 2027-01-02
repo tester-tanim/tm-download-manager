@@ -1,8 +1,8 @@
 name: Release
 
 # Pushing a tag like v0.2.0 builds the .exe and .msi installers, signs them and the update
-# manifest, and releases them with the browser extension and the version's notes from
-# CHANGELOG.md. The release stays a draft until everything is in it, then the last step publishes
+# manifest, and releases them with the version's notes from CHANGELOG.md. The browser extension
+# is inside the installers. The release stays a draft until everything is in it, then the last step publishes
 # it and installed copies are offered the version.
 on:
   push:
@@ -17,6 +17,8 @@ env:
 jobs:
   release:
     runs-on: windows-latest
+    outputs:
+      notes: ${{ steps.notes.outputs.body }}
     permissions:
       contents: write
     steps:
@@ -72,14 +74,6 @@ jobs:
           releaseDraft: true
           updaterJsonPreferNsis: true
           args: --config src-tauri/tauri.release.conf.json
-      - name: Add the browser extension
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.ref_name }}
-        run: >-
-          gh release upload $env:TAG
-          extension/build/tmdm-chromium.zip extension/build/tmdm-firefox.zip
   # After the Windows job, so that both add to one draft and one latest.json.
   linux:
     needs: release
@@ -120,6 +114,8 @@ jobs:
           projectPath: app
           tagName: ${{ github.ref_name }}
           releaseName: TM Download Manager ${{ github.ref_name }}
+          # Again, because this step writes latest.json anew: the app shows these notes.
+          releaseBody: ${{ needs.release.outputs.notes }}
           releaseDraft: true
           args: --config src-tauri/tauri.release.conf.json
 
@@ -137,7 +133,9 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           $names = (gh release view $env:TAG --json assets | ConvertFrom-Json).assets.name
-          foreach ($need in '*.exe', '*.msi', '*.deb', '*.rpm', 'latest.json', 'tmdm-chromium.zip', 'tmdm-firefox.zip') {
+          foreach ($need in '*.exe', '*.msi', '*.deb', '*.rpm', 'latest.json') {
             if (-not ($names -like $need)) { throw "$need is missing from the release" }
           }
+          gh release download $env:TAG --pattern latest.json
+          if (-not (Get-Content latest.json -Raw | ConvertFrom-Json).notes) { throw 'latest.json has no notes' }
           gh release edit $env:TAG --draft=false --latest
