@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TM Download Manager: free download manager for Windows and Linux</title>
+  <meta name="description" content="A free, open-source download manager for Windows and Linux. Pause and resume, download videos and playlists, schedule queues. In 20 languages.">
+  <meta name="author" content="Tanim">
+  <meta name="theme-color" content="#1a37e8">
+  <meta property="og:title" content="TM Download Manager">
+  <meta property="og:description" content="A free, open-source download manager for Windows and Linux.">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="https://tester-tanim.github.io/tm-download-manager/img/icon.png">
+  <link rel="icon" href="img/logo.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/baloo-da-2-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <script src="script.js" defer></script>
+</head>
+<body>
+  <header class="hero">
+    <div class="top">
+      <img src="img/logo.svg" alt="">
+      <span>TM Download Manager</span>
+      <nav>
+        <a href="#start">How to install</a>
+        <a href="https://github.com/tester-tanim/tm-download-manager">Source code</a>
+      </nav>
+    </div>
+
+    <h1>Downloads that don’t start over</h1>
+    <p class="lead">TM Download Manager fetches a file in several parts at once. Pause it, close the app or restart the computer, and it carries on from the same place.</p>
+    <div class="get">
+      <a class="button" data-main href="https://github.com/tester-tanim/tm-download-manager/releases/latest">Download for Windows</a>
+      <a data-other href="https://github.com/tester-tanim/tm-download-manager/releases/latest">Linux and other files</a>
+    </div>
+    <p class="facts"><span data-version></span> Free and open source. No ads, no account.</p>
+
+    <div class="try">
+      <div class="try-head">
+        <strong>big-file.iso</strong>
+        <span class="state">Paused, 17%</span>
+        <button class="button" type="button">Resume</button>
+      </div>
+      <div class="parts" aria-hidden="true">
+        <span><i></i></span><span><i></i></span><span><i></i></span><span><i></i></span><span><i></i></span><span><i></i></span><span><i></i></span><span><i></i></span>
+      </div>
+      <p>A demonstration, so nothing is really downloading. Pause it and every part keeps what it has.</p>
+    </div>
+  </header>
+
+  <main>
+    <section class="app">
+      <h2>See what every download is doing</h2>
+      <p>Speed, time left and each connection are in one window. Files sort themselves into folders for video, music, documents and more.</p>
+      <div class="frame"><img class="shot" src="img/app.webp" width="2240" height="1280" alt="The main window: a list of downloads with their progress, and the eight connections of the selected one"></div>
+    </section>
+
+    <section class="video">
+      <div>
+        <h2>Save a video in the quality you want</h2>
+        <p>With the browser extension, a download button appears on videos from YouTube and many other sites. Choose the quality by its size, or take only the sound as MP3.</p>
+        <p>Paste a whole list of links or a playlist and choose one quality for everything. If you already have a video, the app tells you before downloading it again.</p>
+      </div>
+      <img class="shot" loading="lazy" src="img/video.webp" width="1240" height="1060" alt="The Download video window, listing qualities from 360p to 2160p with the size of each">
+    </section>
+
+    <section class="more">
+      <h2>The rest of the toolbox</h2>
+      <dl>
+        <div><dt>Download while you sleep</dt><dd>Put files in a queue, set a start time, and have the computer shut down when the queue is finished.</dd></div>
+        <div><dt>Keep some speed for yourself</dt><dd>Limit the speed of everything, of one queue or of a single download.</dd></div>
+        <div><dt>Collect files from a website</dt><dd>The site grabber looks through a site’s pages and lists the files of the types you ask for.</dd></div>
+        <div><dt>Open archives</dt><dd>Extract ZIP, RAR, 7z and TAR files, or look inside a ZIP and download only the files you need.</dd></div>
+        <div><dt>Convert and shrink</dt><dd>Change pictures, music and videos to another format, or make a file fit a size you choose.</dd></div>
+        <div><dt>Check what arrives</dt><dd>Scan finished files with Windows Defender or ClamAV, and compare checksums.</dd></div>
+        <div><dt>Use it in your language</dt><dd>20 languages, among them <span lang="bn">বাংলা</span>, <span lang="ar">العربية</span>, <span lang="es">Español</span>, <span lang="fr">Français</span>, <span lang="ja">日本語</span> and <span lang="zh">中文</span>.</dd></div>
+      </dl>
+    </section>
+
+    <section class="start" id="start">
+      <h2>Install it in three steps</h2>
+      <ol>
+        <li><h3>Run the installer</h3><p>Windows may say the publisher is unknown, because the installer isn’t signed yet. Choose “More info”, then “Run anyway”.</p></li>
+        <li><h3>Add the browser extension</h3><p>It comes with the app. Open Settings, then Browsers, and choose “Open the extension folder”.</p></li>
+        <li><h3>Load it in the browser</h3><p>On <code>chrome://extensions</code>, turn on Developer mode, choose “Load unpacked” and pick the <code>chromium</code> folder.</p></li>
+      </ol>
+      <p class="note">New versions install from inside the app: use the arrow button at the top of its window.</p>
+    </section>
+  </main>
+
+  <footer>
+    <p class="maker">Made by <a href="https://github.com/tester-tanim">Tanim</a></p>
+    <div class="links">
+      <a href="https://github.com/tester-tanim/tm-download-manager/releases">All versions</a>
+      <a href="https://github.com/tester-tanim/tm-download-manager/issues">Report a problem</a>
+      <a href="https://github.com/tester-tanim/tm-download-manager/blob/main/LICENSE">MIT licence</a>
+      <a href="https://github.com/tester-tanim/tm-download-manager/blob/main/THIRD_PARTY.md">Third-party code</a>
+    </div>
+    <p>Download only what you have the right to. Copy-protected videos can’t be downloaded.</p>
+  </footer>
+</body>
+</html>

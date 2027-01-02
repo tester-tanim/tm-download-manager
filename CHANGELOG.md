@@ -2,6 +2,12 @@
 
 One `## x.y.z` section for each release, with `### What's new` and `### Fixed`. The section becomes the release notes on GitHub and the notes the app shows before updating. The Release workflow fails without it.
 
+## 0.4.5
+
+### Fixed
+
+- After an update, the shortcuts on the desktop and in the Start menu show the current logo.
+
 ## 0.4.4
 
 ### What's new

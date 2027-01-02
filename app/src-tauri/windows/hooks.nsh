@@ -7,6 +7,12 @@
   Pop $0
 !macroend
 
+; Windows keeps showing the icon it remembers for the shortcuts: SHCNE_ASSOCCHANGED makes it look
+; again, so a new logo shows after an update.
+!macro NSIS_HOOK_POSTINSTALL
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0x1000, p 0, p 0)'
+!macroend
+
 ; Uninstalling takes the browser registrations with it: they would point at a file that is gone.
 ; TM Download Manager registers again every time it starts.
 !macro NSIS_HOOK_PREUNINSTALL

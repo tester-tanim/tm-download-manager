@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- The app icon, for 48 px and larger: the T's stem drops into the M and makes a download
+       arrow. scripts/icons.mjs renders every icon file from this and from source-small.svg
+       (20-32 px) and source-16.svg. -->
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#00d9b2"/>
+      <stop offset="0.45" stop-color="#0a84ff"/>
+      <stop offset="1" stop-color="#5b1fff"/>
+    </linearGradient>
+    <linearGradient id="t" gradientUnits="userSpaceOnUse" x1="0" y1="180" x2="0" y2="600">
+      <stop offset="0" stop-color="#fff04d"/>
+      <stop offset="1" stop-color="#ffc400"/>
+    </linearGradient>
+  </defs>
+  <rect x="32" y="32" width="960" height="960" rx="228" fill="url(#tile)"/>
+  <g fill="none" stroke-width="104" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M252 806V424L512 684L772 424V806" stroke="#ffffff"/>
+    <path d="M332 232H692M512 232V520" stroke="url(#t)"/>
+  </g>
+</svg>
