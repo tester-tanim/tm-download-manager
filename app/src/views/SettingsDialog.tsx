@@ -109,7 +109,7 @@ function General({ s }: { s: Settings }) {
       </div>
       <div className="form-group">
         {check(t("settings.checkUpdates"), "checkUpdates")}
-        <span className="note">{t("update.version", { version })}</span>
+        <span className="note">{t("update.version", { version })} {t("help.madeBy", { name: "Tanim" })}</span>
         <UpdatePanel />
       </div>
     </>

@@ -76,8 +76,8 @@ section { padding: clamp(72px, 10vw, 128px) var(--edge); }
 code { font: 600 .95em "Hind Siliguri", sans-serif; background: #fff; padding: 1px 7px; border-radius: 6px; }
 
 footer { background: var(--ink); color: #cdd5ff; padding: 56px var(--edge); display: grid; gap: 20px; }
-footer .maker { font: 800 clamp(2.1rem, 4.6vw, 3.5rem)/1 "Baloo Da 2", "Segoe UI", sans-serif; color: #fff; }
-footer .maker a { color: var(--yellow); text-decoration-thickness: 3px; }
+footer .maker { font: 800 1.45rem/1.15 "Baloo Da 2", "Segoe UI", sans-serif; color: #fff; }
+footer .maker a { color: var(--yellow); }
 footer .links { display: flex; flex-wrap: wrap; gap: 10px 28px; color: #fff; }
 footer :focus-visible { outline-color: #fff; }
 

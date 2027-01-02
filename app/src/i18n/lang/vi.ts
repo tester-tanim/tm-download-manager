@@ -656,6 +656,7 @@ export const texts: Texts = {
   "help.tab.keys": "Phím tắt",
   "help.tab.new": "Có gì mới",
   "help.version": "Phiên bản {version}",
+  "help.madeBy": "Tạo bởi {name}.",
   "help.start.q": "Làm sao để tải một thứ gì đó?",
   "help.start.a": "Nhấn “Thêm liên kết” và dán địa chỉ, hoặc thả liên kết vào cửa sổ hay vùng thả. Chọn tên và thư mục rồi nhấn “Bắt đầu tải”.",
   "help.browser.q": "Làm sao để nhận tải xuống từ trình duyệt?",

@@ -656,6 +656,7 @@ export const texts: Texts = {
   "help.tab.keys": "Tastenkürzel",
   "help.tab.new": "Neuigkeiten",
   "help.version": "Version {version}",
+  "help.madeBy": "Entwickelt von {name}.",
   "help.start.q": "Wie lade ich etwas herunter?",
   "help.start.a": "Klicke auf „Link hinzufügen“ und füge die Adresse ein, oder ziehe einen Link auf das Fenster oder die Ablagefläche. Wähle Name und Ordner und klicke auf „Download starten“.",
   "help.browser.q": "Wie übernehme ich Downloads aus meinem Browser?",

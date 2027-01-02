@@ -59,6 +59,7 @@ export function HelpDialog({ initial, onClose }: { initial: HelpTab; onClose: ()
           )}
         </div>
         <div className="actions">
+          <span className="note start">{t("help.madeBy", { name: "Tanim" })}</span>
           <button type="button" className="button primary" data-autofocus onClick={onClose}>{t("common.close")}</button>
         </div>
       </div>

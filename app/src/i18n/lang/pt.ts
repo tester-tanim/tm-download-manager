@@ -656,6 +656,7 @@ export const texts: Texts = {
   "help.tab.keys": "Atalhos",
   "help.tab.new": "Novidades",
   "help.version": "Versão {version}",
+  "help.madeBy": "Criado por {name}.",
   "help.start.q": "Como baixo alguma coisa?",
   "help.start.a": "Clique em “Adicionar link” e cole o endereço, ou solte um link na janela ou na área para soltar. Escolha o nome e a pasta e clique em “Iniciar download”.",
   "help.browser.q": "Como assumo os downloads do meu navegador?",

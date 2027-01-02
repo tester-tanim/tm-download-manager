@@ -656,6 +656,7 @@ export const texts: Texts = {
   "help.tab.keys": "Kısayollar",
   "help.tab.new": "Yenilikler",
   "help.version": "Sürüm {version}",
+  "help.madeBy": "Yapan: {name}.",
   "help.start.q": "Nasıl indiririm?",
   "help.start.a": "“Bağlantı ekle”ye basıp adresi yapıştırın ya da pencereye veya bırakma alanına bir bağlantı bırakın. Adı ve klasörü seçip “İndirmeyi başlat”a basın.",
   "help.browser.q": "Tarayıcımdaki indirmeleri nasıl devralırım?",

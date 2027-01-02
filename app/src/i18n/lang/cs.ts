@@ -656,6 +656,7 @@ export const texts: Texts = {
   "help.tab.keys": "Zkratky",
   "help.tab.new": "Co je nového",
   "help.version": "Verze {version}",
+  "help.madeBy": "Autor: {name}.",
   "help.start.q": "Jak něco stáhnu?",
   "help.start.a": "Klikněte na „Přidat odkaz“ a vložte adresu, nebo přetáhněte odkaz na okno či plochu pro přetažení. Vyberte název a složku a klikněte na „Zahájit stahování“.",
   "help.browser.q": "Jak převezmu stahování z prohlížeče?",

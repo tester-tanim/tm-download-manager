@@ -656,6 +656,7 @@ export const texts: Texts = {
   "help.tab.keys": "Skróty",
   "help.tab.new": "Co nowego",
   "help.version": "Wersja {version}",
+  "help.madeBy": "Autor: {name}.",
   "help.start.q": "Jak coś pobrać?",
   "help.start.a": "Kliknij „Dodaj link” i wklej adres albo upuść link na okno lub pole upuszczania. Wybierz nazwę i folder, a potem „Rozpocznij pobieranie”.",
   "help.browser.q": "Jak przejmować pobierania z przeglądarki?",

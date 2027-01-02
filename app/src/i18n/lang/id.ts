@@ -656,6 +656,7 @@ export const texts: Texts = {
   "help.tab.keys": "Pintasan",
   "help.tab.new": "Yang baru",
   "help.version": "Versi {version}",
+  "help.madeBy": "Dibuat oleh {name}.",
   "help.start.q": "Bagaimana cara mengunduh?",
   "help.start.a": "Tekan “Tambah tautan” dan tempelkan alamatnya, atau letakkan tautan di jendela atau area letak. Pilih nama dan folder, lalu tekan “Mulai unduh”.",
   "help.browser.q": "Bagaimana mengambil alih unduhan dari peramban saya?",

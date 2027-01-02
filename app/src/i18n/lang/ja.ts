@@ -656,6 +656,7 @@ export const texts: Texts = {
   "help.tab.keys": "ショートカット",
   "help.tab.new": "新機能",
   "help.version": "バージョン {version}",
+  "help.madeBy": "作者：{name}",
   "help.start.q": "ダウンロードするには？",
   "help.start.a": "「リンクを追加」を押してアドレスを貼り付けるか、ウィンドウかドロップ場所にリンクをドロップします。名前とフォルダーを選び、「ダウンロード開始」を押します。",
   "help.browser.q": "ブラウザーのダウンロードを引き受けるには？",

@@ -716,6 +716,7 @@ export const en = {
   "help.tab.keys": "Shortcuts",
   "help.tab.new": "What's new",
   "help.version": "Version {version}",
+  "help.madeBy": "Made by {name}.",
   "help.start.q": "How do I download something?",
   "help.start.a": "Press Add URL and paste the address, or drop a link onto the window or the drop zone. Choose a name and folder, then press Start download.",
   "help.browser.q": "How do I catch downloads from my browser?",

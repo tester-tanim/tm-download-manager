@@ -7,6 +7,7 @@ One `## x.y.z` section for each release, with `### What's new` and `### Fixed`. 
 ### Fixed
 
 - After an update, the shortcuts on the desktop and in the Start menu show the current logo.
+- The app, its file details and the installer say who made it.
 
 ## 0.4.4
 

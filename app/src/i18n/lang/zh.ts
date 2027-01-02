@@ -656,6 +656,7 @@ export const texts: Texts = {
   "help.tab.keys": "快捷键",
   "help.tab.new": "新功能",
   "help.version": "版本 {version}",
+  "help.madeBy": "作者：{name}",
   "help.start.q": "如何下载？",
   "help.start.a": "点击“添加链接”并粘贴地址，或把链接拖到窗口或拖放区。选择名称和文件夹，然后点击“开始下载”。",
   "help.browser.q": "如何接管浏览器的下载？",
